@@ -1,10 +1,23 @@
 // Combination browser panel: LCD "now playing" strip, bank buttons, search, favourites, the grid, rename,
-// keyboard navigation, and names export/import.
+// keyboard navigation, syncing names from the Korg, and names export/import.
 // Future panels follow the same shape: mountXxxPanel(root, deps) -> { refresh() }.
 
 import { BANKS, parseCombiId } from '../korg.js';
-import { stepCombi, displayName, filterCombis } from '../nav.js';
-import { setRename, toggleFavourite, exportData, importData } from '../store.js';
+import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced } from '../nav.js';
+import { setRename, toggleFavourite, exportData, importData, setKorgCategories, setKorgBank } from '../store.js';
+import { syncNames } from '../korg-sync.js';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pad2 = n => String(n).padStart(2, '0');
+// "19 Dec 19:10", local time.
+function shortTime(iso) {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+const SECONDS_PER_BANK = 20;
+const estimate = banks => (banks * SECONDS_PER_BANK >= 60 ? `~${Math.round(banks * SECONDS_PER_BANK / 60)} min`
+  : `~${banks * SECONDS_PER_BANK} s`);
+const NO_SYSEX = 'Allow full MIDI control (SysEx) in the browser to sync names: reload the page and accept the prompt.';
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -17,7 +30,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function mountCombiPanel(root, { combis, getData, setData, selection }) {
+export function mountCombiPanel(root, { combis, getData, setData, selection, midi = null, sysex = false }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const state = {
     bank: parseCombiId(getData().lastSelected)?.bank ?? 'A',
@@ -26,6 +39,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
     current: null,      // selected in this session (the Korg can't tell us what it is playing)
     focused: getData().lastSelected ?? `${parseCombiId(getData().lastSelected)?.bank ?? 'A'}000`,
     editing: null,
+    syncing: false,
   };
 
   // ---------------------------------------------------------------- static structure
@@ -42,6 +56,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
   const search = el('input', {
     type: 'search', className: 'search', placeholder: 'Search name or category  ( / )', 'aria-label': 'Search combinations',
   });
+  const syncOpenBtn = el('button', { type: 'button', className: 'quiet sync-open', title: 'Read the combination names from the Korg' }, 'Sync names');
   const exportBtn = el('button', { type: 'button', className: 'quiet' }, 'Export names');
   const importBtn = el('button', { type: 'button', className: 'quiet' }, 'Import names');
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -50,11 +65,25 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
   const toolbar = el('div', { className: 'toolbar' },
     el('div', { className: 'banks', role: 'group', 'aria-label': 'Combination bank' }, ...bankButtons),
     favButton, search,
-    el('div', { className: 'file-actions' }, exportBtn, importBtn, fileInput));
+    el('div', { className: 'file-actions' }, syncOpenBtn, exportBtn, importBtn, fileInput));
+
+  const bankBoxes = BANKS.map(b => el('input', { type: 'checkbox', className: 'sync-bank', checked: true, dataset: { bank: b } }));
+  const syncEstimate = el('span', { className: 'sync-estimate' });
+  const syncStart = el('button', { type: 'button', className: 'sync-start' }, 'Start');
+  const syncCancel = el('button', { type: 'button', className: 'quiet sync-cancel' }, 'Cancel');
+  const syncBanks = el('p', { className: 'sync-banks' });
+  const syncProgress = el('p', { className: 'sync-progress', role: 'status' });
+  const syncBar = el('section', { className: 'sync-bar', hidden: true, 'aria-label': 'Sync names from Korg' },
+    el('div', { className: 'sync-row' },
+      el('span', { className: 'sync-title' }, 'Sync names from Korg:'),
+      ...bankBoxes.map((box, i) => el('label', { className: 'sync-choice' }, box, ` Bank ${BANKS[i]}`)),
+      syncEstimate, syncStart, syncCancel),
+    syncBanks, syncProgress);
+  const korgStatus = el('p', { className: 'korg-status' });
   const summary = el('p', { className: 'summary' });
   const grid = el('div', { className: 'grid', role: 'list' });
 
-  root.replaceChildren(lcd, toolbar, message, summary, grid);
+  root.replaceChildren(lcd, toolbar, syncBar, korgStatus, message, summary, grid);
 
   // ---------------------------------------------------------------- rendering
   const visible = () => filterCombis(combis, state, getData());
@@ -72,7 +101,9 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
     const data = getData();
     lcdId.textContent = c.id;
     lcdName.textContent = displayName(c, data);
-    lcdMeta.textContent = data.renames[c.id] ? `${c.category}  ·  factory name: ${c.name}` : c.category;
+    const category = displayCategory(c, data);
+    if (!data.renames[c.id]) lcdMeta.textContent = category;
+    else lcdMeta.textContent = `${category}  ·  ${isSynced(c.bank, data) ? 'Korg' : 'factory'} name: ${baseName(c, data)}`;
   }
 
   function renderCell(c, data) {
@@ -84,8 +115,8 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
       editing
         ? el('input', { className: 'rename', value: displayName(c, data), maxLength: 24, 'aria-label': `New name for ${c.id}` })
         : el('span', { className: 'name' }, displayName(c, data)),
-      el('span', { className: 'cat' }, c.category),
-      renamed ? el('span', { className: 'factory' }, `(${c.name})`) : '',
+      el('span', { className: 'cat' }, displayCategory(c, data)),
+      renamed ? el('span', { className: 'factory' }, `(${baseName(c, data)})`) : '',
     ];
     // While renaming, the cell is not a button: clicks in the text box must not change the sound.
     const pick = editing
@@ -121,8 +152,69 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
       ? (list.length ? `${list.length} match${list.length === 1 ? '' : 'es'} across banks A–C` : emptyText())
       : `Bank ${state.bank}  ·  ${list.length} combinations`;
     renderLcd();
+    renderKorgStatus();
     const input = grid.querySelector('input.rename');
     if (input) { input.focus(); input.select(); }
+  }
+
+  function renderKorgStatus() {
+    const banks = getData().korg.banks;
+    const synced = BANKS.filter(b => banks[b]);
+    if (!synced.length) {
+      korgStatus.textContent = 'Factory names – press Sync names';
+    } else {
+      const latest = synced.map(b => banks[b].syncedAt).sort().at(-1);
+      korgStatus.textContent = `Korg names: ${synced.join(', ')} · synced ${shortTime(latest)}`;
+    }
+    syncBanks.textContent = BANKS.map(b => `${b}: ${banks[b] ? `synced ${shortTime(banks[b].syncedAt)}` : 'never'}`).join(' · ');
+    renderSyncControls();
+  }
+
+  function renderSyncControls() {
+    const chosen = bankBoxes.filter(b => b.checked).length;
+    syncEstimate.textContent = chosen ? estimate(chosen) : '';
+    syncStart.disabled = state.syncing || !chosen || !sysex;
+    for (const box of bankBoxes) box.disabled = state.syncing;
+    syncCancel.disabled = state.syncing;
+  }
+
+  function showSyncText(text, isError = false) {
+    syncProgress.textContent = text;
+    syncProgress.classList.toggle('error', isError);
+  }
+
+  function openSync() {
+    syncBar.hidden = false;
+    syncCancel.textContent = 'Cancel';
+    showSyncText(sysex ? '' : NO_SYSEX, !sysex);
+    renderKorgStatus();
+  }
+
+  async function startSync() {
+    const banks = bankBoxes.filter(b => b.checked).map(b => b.dataset.bank);
+    if (!banks.length || !sysex || state.syncing) return;
+    state.syncing = true;
+    renderSyncControls();
+    let count = 0;
+    const result = midi
+      ? await syncNames(midi, {
+        channel: midi.channel,
+        banks,
+        timeouts: globalThis.SYNC_TIMEOUTS,     // test hook (ui-selftest); undefined in normal use
+        onProgress: text => showSyncText(text),
+        onCategories: names => setData(setKorgCategories(getData(), names)),
+        onBank: (bank, list, syncedAt) => { count += list.length; setData(setKorgBank(getData(), bank, list, syncedAt)); render(); },
+      })
+      : { synced: [], error: 'No MIDI connection: check the port shown at the top.' };
+    state.syncing = false;
+    if (result.error) {
+      const done = result.synced.length ? ` Synced before the problem: bank ${result.synced.join(', ')}.` : '';
+      showSyncText(`${result.error}${done}`, true);
+    } else {
+      showSyncText(`Synced banks ${result.synced.join(', ')} (${count} names).`);
+    }
+    syncCancel.textContent = 'Close';
+    render();
   }
 
   function emptyText() {
@@ -241,6 +333,10 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
     showMessage('Names exported to triton-le-names.json.');
   });
   importBtn.addEventListener('click', () => fileInput.click());
+  syncOpenBtn.addEventListener('click', openSync);
+  syncStart.addEventListener('click', startSync);
+  syncCancel.addEventListener('click', () => { if (!state.syncing) syncBar.hidden = true; });
+  for (const box of bankBoxes) box.addEventListener('change', renderSyncControls);
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files[0];
     fileInput.value = '';
@@ -249,7 +345,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection }) {
       const imported = importData(await file.text());
       // Keep this PC's MIDI port/channel; take names, favourites and last selection from the file.
       const current = getData();
-      setData({ ...imported, port: current.port, channel: current.channel });
+      setData({ ...imported, port: current.port, channel: current.channel, korg: current.korg });
       showMessage(`Names imported from ${file.name}.`);
       render();
     } catch (err) {

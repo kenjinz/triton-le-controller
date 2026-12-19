@@ -7,7 +7,8 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 
 ## What it does
 
-- Lists banks A–C with the factory name and category of every Combination.
+- Lists banks A–C with the name and category of every Combination. **Sync names** reads the real names from the
+  keyboard (see below); until a bank is synced, Korg's factory names are shown as placeholders.
 - Click a name (or use the arrow keys and Enter) to select it on the keyboard instantly.
 - Search by name or category, star favourites, and rename entries that a previous owner changed.
 - Renames, favourites and songs are stored in the browser; **Export names / Import names** saves them to a JSON file.
@@ -15,8 +16,8 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 - **Songs** tab: list the combinations a song needs, in order and with repeats (e.g. `A001 B008 C100 A001 C100 B008`),
   then step through them live with **Next / Previous**: on-screen buttons, Space / Page Down / Page Up / arrow keys,
   1–9 to jump, a USB page-turner pedal, or a **footswitch** (see below).
-- Only selects sounds. It never writes anything to the keyboard.
-- Listens to the keyboard's MIDI OUT (and any other MIDI input) only for the footswitch.
+- Only selects sounds and reads names. It never writes anything to the keyboard.
+- Listens to the keyboard's MIDI OUT (and any other MIDI input) for the footswitch and for name replies.
 
 ## Songs and footswitches
 
@@ -46,7 +47,8 @@ while the Songs tab is open.
 - A USB MIDI interface. Developed with a Roland QUAD-CAPTURE; any interface works (choose it in the **Output** list).
 - Windows with **Microsoft Edge** or Google Chrome (Web MIDI).
 - Python 3 (only to run the tiny local web server and the optional test scripts).
-- The keyboard must be in **Combination mode** (the mode can't be changed over MIDI while "Enable Exclusive" is off).
+- The keyboard must be in **Combination mode**.
+- For **Sync names**: Global "Enable Exclusive" ON on the keyboard.
 
 ## Run it
 
@@ -73,6 +75,16 @@ Selecting a Combination sends three standard MIDI messages on the Global channel
 
 Reading names or switching modes needs Korg SysEx, which only works when **Global → MIDI → Enable Exclusive** is on.
 See [FINDINGS.md](FINDINGS.md) for everything that was tested on the hardware.
+
+## Sync names from the keyboard
+
+**Sync names** (Combinations tab) opens a bar where you tick the banks to read (A, B, C; the bar shows when each was
+last synced) and press **Start**. It takes about 20 s per bank. The names and categories are stored in the browser and
+used everywhere in the app; a rename made in the app still wins. Only dump *requests* are sent, nothing on the
+keyboard changes.
+
+Needs: Global **Enable Exclusive** ON on the keyboard (see `FINDINGS.md` for how it was set without a display), and
+"full MIDI control" (SysEx) allowed when Edge asks. If SysEx is refused the app still selects sounds.
 
 ## Factory names
 
@@ -110,7 +122,7 @@ These talk to the real keyboard and ask you what you hear, so they are not part 
 
 ```
 web/              the browser app (index.html, js/, css/, data/combis.js)
-tools/            name generator and local web server
+tools/            name generator, local web server, SysEx backup (korg_backup.py)
 tests/            automated tests (npm test); tests/browser/ = UI self-test page
 tests/hardware/   manual hardware checks and their logs
 docs/superpowers/  design spec and build plan
