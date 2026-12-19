@@ -1,0 +1,21 @@
+KORG TRITON Le mode check - 2026-12-19 17:29:17
+Output: QUAD-CAPTURE 1   Channel: 4
+
+=== A001 ===
+  Combination mode would sound like: Dynamic Strings (a string ensemble)
+  Program mode would sound like:     Acoustic Piano
+Did it sound like the COMBINATION description? -> y
+
+=== A003 ===
+  Combination mode would sound like: Bass&WhirlySplit (bass on low notes, electric piano/keys on high notes)
+  Program mode would sound like:     Legato Strings
+  Now a low note, then a high note ...
+Did it sound like the COMBINATION description? -> y
+
+=== A015 ===
+  Combination mode would sound like: Heavy Organ (a rock organ)
+  Program mode would sound like:     Xpanded Voice (a voice/choir-like sound)
+Did it sound like the COMBINATION description? -> y
+
+Answers: {'A001': 'combi', 'A003': 'combi', 'A015': 'combi'}
+VERDICT: Combination

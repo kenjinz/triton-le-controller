@@ -1,0 +1,139 @@
+/* TRITON Le controller: a silver panel with one backlit LCD. */
+:root {
+  --panel: #d3d7db;        /* brushed aluminium */
+  --surface: #eceef0;      /* cell face */
+  --ink: #1d2329;
+  --ink-soft: #56606a;
+  --lcd: #a9d3cc;          /* backlit LCD */
+  --lcd-ink: #12302c;
+  --led: #e8402a;          /* bank-button LED */
+  --focus: #1b5fa6;
+  --radius-key: 4px;
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--panel);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- header */
+.topbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
+  padding: 14px 24px;
+  background: linear-gradient(#e2e5e8, #c9cdd1);
+  border-bottom: 1px solid #a9aeb3;
+}
+.brand {
+  margin: 0; font-size: 22px; font-weight: 700; font-stretch: condensed; letter-spacing: 0.08em;
+}
+.brand span { font-weight: 300; letter-spacing: 0; }
+.connection { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.connection label { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); }
+.connection select {
+  padding: 5px 8px; border: 1px solid #9aa0a6; border-radius: var(--radius-key); background: var(--surface);
+}
+.status {
+  padding: 4px 10px 4px 22px; position: relative; border-radius: 999px; background: #c2c7cc;
+}
+.status::before {
+  content: ""; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+  border-radius: 50%; background: #8a9096;
+}
+.status[data-status="ready"]::before { background: #2f9e57; box-shadow: 0 0 6px #2f9e57; }
+.status[data-status="busy"], .status[data-status="no-port"],
+.status[data-status="denied"], .status[data-status="unsupported"] { background: #f1d3cd; }
+.status[data-status="busy"]::before, .status[data-status="no-port"]::before,
+.status[data-status="denied"]::before, .status[data-status="unsupported"]::before { background: var(--led); }
+.panic {
+  padding: 6px 14px; border: 1px solid #8f2a1d; border-radius: var(--radius-key);
+  background: #c7432f; color: #fff; cursor: pointer;
+}
+.panic:active { transform: translateY(1px); }
+
+main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+
+/* ---------------------------------------------------------------- the LCD (the one bold element) */
+.lcd {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 24px;
+  align-items: baseline;
+  padding: 18px 26px;
+  border: 6px solid #2a2f34; border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 30%, #c0e4dd, var(--lcd) 70%);
+  color: var(--lcd-ink);
+  box-shadow: inset 0 0 18px rgba(18, 48, 44, 0.35);
+}
+.lcd-id { grid-row: 1 / span 2; font-size: 56px; font-weight: 700; font-stretch: condensed; line-height: 1; }
+.lcd-name { font-size: 40px; font-weight: 600; font-stretch: condensed; line-height: 1.1; overflow-wrap: anywhere; }
+.lcd-meta { color: rgba(18, 48, 44, 0.75); font-size: 16px; }
+.lcd.empty .lcd-name { font-size: 28px; font-weight: 400; }
+.lcd.empty { grid-template-columns: 1fr; }
+
+/* ---------------------------------------------------------------- toolbar */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 20px 0 6px; }
+.banks { display: flex; gap: 8px; }
+.bank, .fav-toggle, .quiet {
+  border: 1px solid #8e949a; border-radius: var(--radius-key); cursor: pointer;
+  background: linear-gradient(#f4f5f6, #d9dcdf);
+}
+.bank {
+  display: flex; align-items: center; gap: 8px; min-width: 64px; padding: 8px 14px;
+  font-size: 18px; font-weight: 700;
+}
+.led { width: 8px; height: 8px; border-radius: 50%; background: #7d4a44; }
+.bank.active .led { background: var(--led); box-shadow: 0 0 6px var(--led); }
+.bank.active, .fav-toggle.active { background: linear-gradient(#d9dcdf, #f4f5f6); border-color: var(--ink); }
+.fav-toggle { padding: 8px 14px; }
+.fav-toggle.active { color: #8a5a00; }
+.search {
+  flex: 1 1 240px; max-width: 420px; padding: 8px 12px;
+  border: 1px solid #8e949a; border-radius: var(--radius-key); background: #fff;
+}
+.file-actions { display: flex; gap: 8px; margin-left: auto; }
+.quiet { padding: 6px 12px; color: var(--ink-soft); }
+.message { margin: 4px 0; min-height: 1.4em; color: var(--ink-soft); }
+.message.error { color: #9b2414; }
+.summary { margin: 0 0 10px; color: var(--ink-soft); }
+
+/* ---------------------------------------------------------------- grid */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.cell {
+  position: relative; display: flex; align-items: stretch;
+  background: var(--surface); border: 1px solid #b7bcc1; border-radius: var(--radius-key);
+}
+.pick {
+  flex: 1; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 1px;
+  padding: 8px 4px 8px 10px; min-width: 0;
+  text-align: left; background: none; border: 0; border-radius: var(--radius-key); cursor: pointer;
+}
+.num { grid-row: 1 / span 3; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat, .factory { grid-column: 2; font-size: 13px; color: var(--ink-soft); }
+.factory { font-style: italic; }
+.pick.editing { cursor: default; }
+.rename { width: 100%; padding: 1px 4px; font-size: 16px; border: 1px solid var(--focus); border-radius: 3px; }
+.star, .edit {
+  width: 32px; border: 0; background: none; cursor: pointer; color: var(--ink-soft); font-size: 17px;
+}
+.edit { opacity: 0; }
+.cell:hover .edit, .edit:focus-visible { opacity: 1; }
+.star.on { color: #b07800; }
+.cell:hover { border-color: #7f868d; }
+
+/* Selected = inverted like the LCD highlight */
+.cell.current { background: var(--lcd-ink); border-color: var(--lcd-ink); }
+.cell.current .pick, .cell.current .num, .cell.current .cat, .cell.current .factory,
+.cell.current .star, .cell.current .edit { color: var(--lcd); }
+
+@media (max-width: 640px) {
+  .topbar, main { padding-left: 12px; padding-right: 12px; }
+  .lcd-id { font-size: 40px; }
+  .lcd-name { font-size: 28px; }
+  .file-actions { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+@media (hover: none) { .edit { opacity: 1; } }

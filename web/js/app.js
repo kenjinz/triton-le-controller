@@ -1,0 +1,76 @@
+// Bootstraps the page: MIDI access, saved data, header controls, and the Combination panel.
+
+import { COMBIS } from '../data/combis.js';
+import { requestAccess, MidiController } from './midi.js';
+import { loadData, saveData } from './store.js';
+import { mountCombiPanel } from './ui/combi-panel.js';
+
+const STATUS_TEXT = {
+  starting: 'Starting…',
+  unsupported: 'Use Edge or Chrome',
+  denied: 'MIDI permission denied',
+  'no-port': 'QUAD-CAPTURE not found',
+  busy: 'Port busy – close other MIDI programs',
+  ready: 'Ready',
+};
+
+const storage = window.localStorage;
+let data = loadData(storage);
+const getData = () => data;
+const setData = next => { data = next; saveData(storage, data); };
+
+const portSelect = document.getElementById('port-select');
+const channelSelect = document.getElementById('channel-select');
+const statusEl = document.getElementById('status');
+const panicBtn = document.getElementById('panic');
+
+function showStatus(status) {
+  statusEl.dataset.status = status;
+  statusEl.textContent = STATUS_TEXT[status] ?? status;
+}
+
+for (let ch = 1; ch <= 16; ch++) channelSelect.add(new Option(String(ch), String(ch)));
+channelSelect.value = String(data.channel);
+
+let midi = null;
+
+function renderPorts() {
+  const outputs = midi ? midi.outputs() : [];
+  portSelect.replaceChildren(...outputs.map(o => new Option(o.name, o.id)));
+  if (!outputs.length) portSelect.add(new Option('No MIDI outputs', ''));
+  portSelect.value = midi?.portId ?? '';
+  portSelect.disabled = !outputs.length;
+}
+
+async function start() {
+  const { access, status } = await requestAccess();
+  if (status !== 'ok') {
+    showStatus(status);
+    renderPorts();
+  } else {
+    midi = new MidiController(access, {
+      savedPortId: data.port,
+      channel: data.channel,
+      onChange: () => { if (midi) { showStatus(midi.status); renderPorts(); } },
+    });
+    showStatus(midi.status);
+    renderPorts();
+  }
+  mountCombiPanel(document.getElementById('panel-root'), { combis: COMBIS, getData, setData, midi });
+}
+
+portSelect.addEventListener('change', () => {
+  if (!midi || !portSelect.value) return;
+  midi.selectOutput(portSelect.value);
+  setData({ ...data, port: portSelect.value });
+});
+
+channelSelect.addEventListener('change', () => {
+  const ch = Number(channelSelect.value);
+  midi?.setChannel(ch);
+  setData({ ...data, channel: ch });
+});
+
+panicBtn.addEventListener('click', () => midi?.panic());
+
+start();

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- UI self-test: the real app with a fake Web MIDI port. Run automatically by tests/ui.test.js (npm test) -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<header class="topbar"><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<main id="panel-root"></main><pre id="result">RUNNING</pre>
+<script>
+  localStorage.clear();
+  window.SENT = [];
+  const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
+    send: b => window.SENT.push(b.map(x => x.toString(16).padStart(2, '0')).join(' ')) };
+  window.PORT = port;
+  window.ACCESS = { outputs: new Map([['q', port]]), onstatechange: null };
+  navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
+</script>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const key = (k, opts = {}, target = document.activeElement || document.body) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts }));
+  const lcd = () => $('.lcd-id').textContent + ' ' + $('.lcd-name').textContent;
+  const ids = () => [...document.querySelectorAll('.pick')].map(p => p.dataset.id);
+  try {
+    await import('/web/js/app.js');
+    await wait(200);
+    check('status ready', $('#status').textContent === 'Ready', $('#status').textContent);
+    check('nothing claimed as current at start', $('.lcd').classList.contains('empty'));
+
+    $('.pick[data-id="A003"]').click(); await wait();
+    check('click A003 sends verified bytes', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 03"]', JSON.stringify(SENT));
+    check('LCD shows A003', lcd() === 'A003 Bass&WhirlySplit', lcd());
+    SENT.length = 0;
+
+    $('.pick[data-id="A127"]').focus(); key('ArrowRight');
+    check('→ from A127 focuses B000 in bank B', document.activeElement.dataset.id === 'B000' && $('.bank.active')?.dataset.bank === 'B');
+    check('arrow keys send nothing', SENT.length === 0);
+    key('Enter', { repeat: true }); await wait();
+    check('held Enter (repeat) sends nothing', SENT.length === 0);
+    $('.pick[data-id="B000"]').click(); await wait();
+    check('B000 bank LSB 1', JSON.stringify(SENT) === '["b3 00 00","b3 20 01","c3 00"]', JSON.stringify(SENT));
+    SENT.length = 0;
+    key('3');
+    check('key 3 → bank C, focus C000', document.activeElement.dataset.id === 'C000');
+    $('.pick[data-id="C127"]').focus(); key('ArrowRight');
+    check('→ from C127 wraps to A000', document.activeElement.dataset.id === 'A000');
+
+    // rename
+    $('.pick[data-id="A003"]').focus(); key('F2');
+    let input = $('input.rename');
+    check('F2 opens rename box', !!input);
+    check('rename box is not inside a button', input && !input.closest('button'));
+    SENT.length = 0;
+    input.click(); input.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait();
+    check('clicking inside the rename box sends nothing', SENT.length === 0, JSON.stringify(SENT));
+    check('rename box still open after clicking in it', !!$('input.rename'));
+    input = $('input.rename'); input.value = 'My Split';
+    key('Enter', {}, input); await wait();
+    const cellA003 = $('.pick[data-id="A003"]');
+    check('rename shows new name + factory name', cellA003.querySelector('.name').textContent === 'My Split'
+      && cellA003.parentElement.querySelector('.factory')?.textContent === '(Bass&WhirlySplit)');
+    check('rename saved', JSON.parse(localStorage.getItem('tritonle.v1')).renames.A003 === 'My Split');
+    check('rename sent nothing', SENT.length === 0);
+
+    $('.pick[data-id="A004"]').focus(); key('F2');
+    input = $('input.rename'); input.value = '<img src=x onerror=alert(1)>'; key('Enter', {}, input); await wait();
+    check('names are shown as text, never HTML', document.querySelectorAll('.grid img').length === 0);
+
+    const s = $('.search'); s.value = 'my split'; s.dispatchEvent(new Event('input'));
+    check('search finds renamed entry', ids().join(',') === 'A003', ids().join(','));
+    s.value = ''; s.dispatchEvent(new Event('input'));
+    $('.star[data-id="A010"]').click(); $('.fav-toggle').click();
+    check('favourites filter', ids().join(',') === 'A010', ids().join(','));
+    $('.fav-toggle').click();
+
+    // Enter on header / toolbar buttons must press that button, not select a combination
+    SENT.length = 0;
+    $('#panic').focus(); key('Enter'); await wait();
+    check('Enter on "Stop all notes" does not send a program change', !SENT.some(m => m.startsWith('c3')), JSON.stringify(SENT));
+    $('.fav-toggle').focus(); SENT.length = 0; key('Enter'); await wait();
+    check('Enter on Favourites does not send a program change', !SENT.some(m => m.startsWith('c3')), JSON.stringify(SENT));
+    $('.fav-toggle').classList.contains('active') && $('.fav-toggle').click();
+
+    // busy port: LCD must not claim the new sound
+    const before = lcd();
+    port.connection = 'closed'; port.open = () => Promise.reject(new Error('in use'));
+    $('.pick[data-id="A011"]').click(); await wait(50);
+    check('busy → status says busy', $('#status').textContent.startsWith('Port busy'), $('#status').textContent);
+    check('busy → LCD unchanged, A011 not highlighted', lcd() === before && !$('.pick[data-id="A011"]').parentElement.classList.contains('current'), lcd());
+    port.open = function () { this.connection = 'open'; return Promise.resolve(this); };
+
+    ACCESS.outputs.delete('q'); ACCESS.onstatechange({}); await wait();
+    check('unplug → not found', $('#status').textContent === 'QUAD-CAPTURE not found');
+    ACCESS.outputs.set('q', port); ACCESS.onstatechange({}); await wait();
+    check('replug → ready', $('#status').textContent === 'Ready', $('#status').textContent);
+
+    $('#channel-select').value = '1'; $('#channel-select').dispatchEvent(new Event('change'));
+    SENT.length = 0; $('#panic').click(); await wait();
+    check('Stop all notes on channel 1', JSON.stringify(SENT) === '["b0 78 00","b0 7b 00"]', JSON.stringify(SENT));
+  } catch (e) {
+    failed++; lines.push('FAIL exception: ' + e.stack);
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  $('#result').textContent = lines.join('\n');
+</script></body></html>

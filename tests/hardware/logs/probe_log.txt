@@ -1,0 +1,39 @@
+KORG TRITON Le probe - 2026-12-19 16:51:30
+Output: QUAD-CAPTURE 1   Input: QUAD-CAPTURE 0   Channel: 4   Model: 0x63
+
+=== Part 1: read-only Korg SysEx requests ===
+  -> Mode Request: F0 42 33 63 12 F7
+     (no reply)
+  -> Current Program Parameter Dump Request: F0 42 33 63 10 F7
+     (no reply)
+  -> Current Combination Parameter Dump Request: F0 42 33 63 19 F7
+     (no reply)
+  -> Global Data Dump Request: F0 42 33 63 0E 00 F7
+     (no reply)
+  No replies on channel 4; trying Mode Request with all 16 channel values ...
+RESULT: Korg SysEx replies do NOT arrive -> 'Enable Exclusive' is most likely off on the Korg.
+
+=== Part 2: mode-change A/B test (Program A000 vs Combination A000) ===
+Listen carefully: you will hear the same notes twice, once per mode.
+  -> Mode Change to Program: F0 42 33 63 4E 02 F7
+  Sound 1 (Program mode, A000) ...
+  -> Mode Change to Combination: F0 42 33 63 4E 00 F7
+  Sound 2 (Combination mode, A000) ...
+Did Sound 1 and Sound 2 sound DIFFERENT? -> n
+Play the comparison once more? -> y
+  -> Mode Change to Program: F0 42 33 63 4E 02 F7
+  Sound 1 (Program mode, A000) ...
+  -> Mode Change to Combination: F0 42 33 63 4E 00 F7
+  Sound 2 (Combination mode, A000) ...
+Did Sound 1 and Sound 2 sound DIFFERENT? -> n
+RESULT: no audible difference -> mode-change SysEx is probably ignored (Enable Exclusive off).
+
+=== Part 3: what does the current sound look like? ===
+Playing a low note, a high note, then both together ...
+Did the low and high notes sound like DIFFERENT instruments (a split/layered Combination)? -> y
+
+===== Summary =====
+SysEx replies (names readable): no
+Mode change accepted:           no
+
+Done. Tell Claude 'done' - it will read probe_log.txt and any probe_reply_*.syx files.

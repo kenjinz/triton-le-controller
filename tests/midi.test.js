@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { pickOutput, requestAccess, MidiController } from '../web/js/midi.js';
+
+function makePort(id, name, { failing = false } = {}) {
+  return { id, name, sent: [], send(bytes) { if (failing) throw new Error('InvalidAccessError'); this.sent.push(bytes); } };
+}
+
+function fakeAccess(ports) {
+  const access = { outputs: new Map(ports.map(p => [p.id, p])), onstatechange: null };
+  access.remove = id => { const port = access.outputs.get(id); access.outputs.delete(id); access.onstatechange?.({ port }); };
+  access.add = port => { access.outputs.set(port.id, port); access.onstatechange?.({ port }); };
+  return access;
+}
+
+test('pickOutput matches QUAD-CAPTURE by substring, prefers saved id', () => {
+  const gs = { id: '1', name: 'Microsoft GS Wavetable Synth' };
+  assert.equal(pickOutput([gs, { id: '2', name: 'QUAD-CAPTURE' }], null).id, '2');
+  assert.equal(pickOutput([gs, { id: '2', name: 'QUAD-CAPTURE 1' }], null).id, '2');
+  assert.equal(pickOutput([gs, { id: '2', name: 'quad-capture' }], null).id, '2');
+  assert.equal(pickOutput([gs, { id: '2', name: 'QUAD-CAPTURE' }], '1').id, '1');
+  assert.equal(pickOutput([gs, { id: '2', name: 'QUAD-CAPTURE' }], 'gone').id, '2');
+  assert.equal(pickOutput([gs], null), null);
+});
+
+test('ready on construction; selectCombi sends verified bytes on channel 4', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  assert.equal(midi.status, 'ready');
+  assert.equal(midi.channel, 4);
+  assert.equal(midi.portId, 'q');
+  assert.deepEqual(midi.outputs(), [{ id: 'q', name: 'QUAD-CAPTURE' }]);
+  assert.equal(await midi.selectCombi('B', 7), true);
+  assert.deepEqual(port.sent, [[0xB3, 0, 0], [0xB3, 0x20, 1], [0xC3, 7]]);
+});
+
+test('setChannel and panic', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  midi.setChannel(1);
+  assert.equal(await midi.panic(), true);
+  assert.deepEqual(port.sent, [[0xB0, 120, 0], [0xB0, 123, 0]]);
+  assert.throws(() => midi.setChannel(0), RangeError);
+  assert.throws(() => midi.setChannel(17), RangeError);
+});
+
+test('no matching port -> no-port, sends return false', async () => {
+  const midi = new MidiController(fakeAccess([makePort('g', 'Microsoft GS Wavetable Synth')]), {});
+  assert.equal(midi.status, 'no-port');
+  assert.equal(await midi.selectCombi('A', 0), false);
+});
+
+test('manual selectOutput uses that port', async () => {
+  const gs = makePort('g', 'Microsoft GS Wavetable Synth');
+  const midi = new MidiController(fakeAccess([gs]), {});
+  midi.selectOutput('g');
+  assert.equal(midi.status, 'ready');
+  await midi.selectCombi('A', 1);
+  assert.equal(gs.sent.length, 3);
+});
+
+test('send throwing -> busy, onChange called, recovers on next good send', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE', { failing: true });
+  let changes = 0;
+  const midi = new MidiController(fakeAccess([port]), { onChange: () => changes++ });
+  const before = changes;
+  assert.equal(await midi.selectCombi('A', 0), false);
+  assert.equal(midi.status, 'busy');
+  assert.ok(changes > before);
+  port.send = function (b) { this.sent.push(b); };
+  assert.equal(await midi.selectCombi('A', 0), true);
+  assert.equal(midi.status, 'ready');
+});
+
+test('unplug -> no-port, replug -> ready with new port', async () => {
+  const access = fakeAccess([makePort('q1', 'QUAD-CAPTURE')]);
+  let changes = 0;
+  const midi = new MidiController(access, { onChange: () => changes++ });
+  access.remove('q1');
+  assert.equal(midi.status, 'no-port');
+  assert.equal(await midi.selectCombi('A', 0), false);
+  const n = changes;
+  access.add(makePort('q2', 'QUAD-CAPTURE'));
+  assert.equal(midi.status, 'ready');
+  assert.equal(midi.portId, 'q2');
+  assert.ok(changes > n);
+});
+
+test('saved port id and channel are honoured', () => {
+  const access = fakeAccess([makePort('q', 'QUAD-CAPTURE'), makePort('g', 'Microsoft GS Wavetable Synth')]);
+  const midi = new MidiController(access, { savedPortId: 'g', channel: 9 });
+  assert.equal(midi.portId, 'g');
+  assert.equal(midi.channel, 9);
+});
+
+test('requestAccess statuses', async () => {
+  assert.equal((await requestAccess({})).status, 'unsupported');
+  assert.equal((await requestAccess({ requestMIDIAccess: () => Promise.reject(new Error('no')) })).status, 'denied');
+  let opts;
+  const access = {};
+  const r = await requestAccess({ requestMIDIAccess: o => { opts = o; return Promise.resolve(access); } });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.access, access);
+  assert.deepEqual(opts, { sysex: false });
+});
+
+// A real Web MIDI port: connection 'closed' until open() succeeds; send() on a closed port silently drops bytes.
+function realisticPort(id, name, { openFails = false } = {}) {
+  return {
+    id, name, state: 'connected', connection: 'closed', sent: [],
+    open() {
+      if (openFails) return Promise.reject(new DOMException('in use', 'InvalidAccessError'));
+      this.connection = 'open';
+      return Promise.resolve(this);
+    },
+    send(b) { if (this.connection === 'open') this.sent.push(b); },
+  };
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+test('port held by another program: busy, nothing claimed as sent', async () => {
+  const port = realisticPort('q', 'QUAD-CAPTURE', { openFails: true });
+  const midi = new MidiController(fakeAccess([port]), {});
+  await tick();
+  assert.equal(midi.status, 'busy');
+  assert.equal(await midi.selectCombi('A', 0), false);
+  assert.equal(midi.status, 'busy');
+  assert.deepEqual(port.sent, []);
+});
+
+test('closed port that opens fine: ready and sends', async () => {
+  const port = realisticPort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  await tick();
+  assert.equal(midi.status, 'ready');
+  port.connection = 'closed';          // e.g. closed by the browser after a hiccup
+  assert.equal(await midi.selectCombi('A', 2), true);
+  assert.deepEqual(port.sent, [[0xB3, 0, 0], [0xB3, 0x20, 0], [0xC3, 2]]);
+  assert.equal(midi.status, 'ready');
+});
+
+test('busy port freed later: next select reopens and succeeds', async () => {
+  const port = realisticPort('q', 'QUAD-CAPTURE', { openFails: true });
+  const midi = new MidiController(fakeAccess([port]), {});
+  await tick();
+  assert.equal(midi.status, 'busy');
+  port.open = function () { this.connection = 'open'; return Promise.resolve(this); };
+  assert.equal(await midi.selectCombi('B', 1), true);
+  assert.equal(midi.status, 'ready');
+});

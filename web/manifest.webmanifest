@@ -1,0 +1,9 @@
+{
+  "name": "TRITON Le Controller",
+  "short_name": "TRITON Le",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#d3d7db",
+  "theme_color": "#2a2f34",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

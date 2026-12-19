@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# KORG's Voice Name List PDF is copyrighted (downloaded under Korg's license) - do not redistribute.
+Le_VoiceNameList*.pdf
+*.pdf
+
+# SysEx dumps from probes
+*.syx
+
+# Local agent workspace
+.superpowers/

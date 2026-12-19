@@ -1,0 +1,37 @@
+KORG TRITON Le send test - 2026-12-19 16:48:25
+Output: QUAD-CAPTURE 1   Input: QUAD-CAPTURE 0   Channel: 4
+Turn the Korg's volume up to a comfortable level.
+
+=== Step 1: play notes on the Korg from the PC ===
+Playing 4 notes on channel 4 ...
+Did the Korg play 4 notes? -> y
+OK: PC -> Korg works on channel 4.
+
+=== Step 2: SysEx Device Inquiry ("who are you?") ===
+    -> sent: F0 7E 7F 06 01 F7
+    <- received SysEx: F0 7E 03 06 02 42 63 00 01 00 05 00 01 00 F7
+OK: reply from manufacturer 0x42 (KORG), global channel 4, family/model ID 0x63
+    full reply: 7E 03 06 02 42 63 00 01 00 05 00 01 00
+
+=== Step 3: ask which mode the Korg is in ===
+    -> sent (model 0x63): F0 42 33 63 12 F7
+    -> sent (model 0x50): F0 42 33 50 12 F7
+No Mode Data reply for any model ID tried. SysEx is probably disabled on the Korg,
+or the Le uses a different model ID / function code than the TRITON.
+
+=== Step 5: Bank Select + Program Change ===
+Korg bank map: bank A = MSB 0 / LSB 0, B = 0/1, C = 0/2, D = 0/3.
+  -> bank A (MSB 0, LSB 0), number 000, then notes ...
+  Did the sound change for bank A 000? -> y
+  -> bank A (MSB 0, LSB 0), number 001, then notes ...
+  Did the sound change for bank A 001? -> y
+  -> bank A (MSB 0, LSB 0), number 002, then notes ...
+  Did the sound change for bank A 002? -> y
+  -> bank B (MSB 0, LSB 1), number 000, then notes ...
+  Did the sound change for bank B 000? -> y
+  -> bank C (MSB 0, LSB 2), number 000, then notes ...
+  Did the sound change for bank C 000? -> y
+  Results: A000=changed, A001=changed, A002=changed, B000=changed, C000=changed
+  Bank + program changes work.
+
+Done. Please send me the file send_test_log.txt (and current_dump.syx if it was created).
