@@ -12,6 +12,10 @@
 <body>
   <header class="topbar">
     <h1 class="brand">TRITON <span>Le</span></h1>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button id="tab-combis" class="tab" type="button" role="tab" data-view="combis">Combinations</button>
+      <button id="tab-songs" class="tab" type="button" role="tab" data-view="songs">Songs</button>
+    </nav>
     <div class="connection">
       <label>Output
         <select id="port-select"></select>
@@ -23,6 +27,9 @@
       <button id="panic" class="panic" type="button" title="Stop all sounding notes">Stop all notes</button>
     </div>
   </header>
-  <main id="panel-root"></main>
+  <main>
+    <section id="panel-root" role="tabpanel" aria-labelledby="tab-combis"></section>
+    <section id="songs-root" role="tabpanel" aria-labelledby="tab-songs" hidden></section>
+  </main>
 </body>
 </html>

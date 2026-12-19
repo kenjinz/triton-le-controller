@@ -148,3 +148,19 @@ test('busy port freed later: next select reopens and succeeds', async () => {
   assert.equal(await midi.selectCombi('B', 1), true);
   assert.equal(midi.status, 'ready');
 });
+
+test('listen: messages from every input, clock filtered, new inputs attached', () => {
+  const input = { id: 'i1', state: 'connected', onmidimessage: null };
+  const access = fakeAccess([makePort('q', 'QUAD-CAPTURE')]);
+  access.inputs = new Map([['i1', input]]);
+  const midi = new MidiController(access, {});
+  const got = [];
+  midi.listen(b => got.push(b));
+  input.onmidimessage({ data: Uint8Array.from([0xB3, 82, 127]) });
+  input.onmidimessage({ data: Uint8Array.from([0xF8]) });
+  const usb = { id: 'i2', state: 'connected', onmidimessage: null };
+  access.inputs.set('i2', usb);
+  access.onstatechange({ port: usb });
+  usb.onmidimessage({ data: Uint8Array.from([0xC0, 3]) });
+  assert.deepEqual(got, [[0xB3, 82, 127], [0xC0, 3]]);
+});

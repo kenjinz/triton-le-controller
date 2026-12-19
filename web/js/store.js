@@ -1,13 +1,17 @@
-// User data: renames, favourites, MIDI port/channel, last selection. Pure functions; `storage` is any object with
+// User data: renames, favourites, songs, footswitch bindings, MIDI port/channel, last selection, open tab. Pure functions; `storage` is any object with
 // getItem/setItem (window.localStorage in the browser). Mutators return a new object.
 
 import { BANKS, parseCombiId } from './korg.js';
+import { normalizeBinding } from './footswitch.js';
 
 export const STORAGE_KEY = 'tritonle.v1';
 export const SCHEMA_VERSION = 1;
 
 export function defaultData() {
-  return { version: SCHEMA_VERSION, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null };
+  return {
+    version: SCHEMA_VERSION, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
+    songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
+  };
 }
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -20,6 +24,21 @@ function korgOrder(a, b) {
 function normalizeChannel(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 4;
   return Math.min(16, Math.max(1, Math.round(value)));
+}
+
+function normalizeSongs(list) {
+  const seen = new Set();
+  const songs = [];
+  for (const s of list) {
+    if (!isObject(s) || typeof s.id !== 'string' || !s.id || seen.has(s.id)) continue;
+    seen.add(s.id);
+    songs.push({
+      id: s.id,
+      name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : 'Untitled song',
+      steps: Array.isArray(s.steps) ? s.steps.filter(id => parseCombiId(id)) : [],
+    });
+  }
+  return songs;
 }
 
 // Turn any parsed object into valid Data: unknown/invalid entries are dropped, missing fields defaulted.
@@ -36,6 +55,12 @@ function normalize(raw) {
   if (typeof raw.port === 'string') d.port = raw.port;
   if ('channel' in raw) d.channel = normalizeChannel(raw.channel);
   if (parseCombiId(raw.lastSelected)) d.lastSelected = raw.lastSelected;
+  if (Array.isArray(raw.songs)) d.songs = normalizeSongs(raw.songs);
+  if (d.songs.some(s => s.id === raw.activeSong)) d.activeSong = raw.activeSong;
+  if (isObject(raw.footswitch)) {
+    d.footswitch = { next: normalizeBinding(raw.footswitch.next), prev: normalizeBinding(raw.footswitch.prev) };
+  }
+  if (raw.view === 'songs') d.view = 'songs';
   return d;
 }
 
@@ -78,8 +103,8 @@ export function importData(text) {
   } catch {
     throw new Error('Import failed: the file is not valid JSON.');
   }
-  if (!isObject(raw) || (!isObject(raw.renames) && !Array.isArray(raw.favourites))) {
-    throw new Error('Import failed: this is not a TRITON Le names file (no renames or favourites).');
+  if (!isObject(raw) || (!isObject(raw.renames) && !Array.isArray(raw.favourites) && !Array.isArray(raw.songs))) {
+    throw new Error('Import failed: this is not a TRITON Le names file (no renames, favourites or songs).');
   }
   return normalize(raw);
 }

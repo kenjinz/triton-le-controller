@@ -1,9 +1,11 @@
-// Bootstraps the page: MIDI access, saved data, header controls, and the Combination panel.
+// Bootstraps the page: MIDI access, saved data, header controls, the view tabs, and the panels.
 
 import { COMBIS } from '../data/combis.js';
 import { requestAccess, MidiController } from './midi.js';
 import { loadData, saveData } from './store.js';
+import { parseCombiId } from './korg.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
+import { mountSongPanel } from './ui/song-panel.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
@@ -34,6 +36,40 @@ channelSelect.value = String(data.channel);
 
 let midi = null;
 
+// The one place that changes the Korg's sound, shared by all panels so they agree on what is playing.
+// `current` is only what this session selected: the Korg can't report what it is playing.
+const selection = {
+  current: null,
+  lastSentAt: -Infinity,
+  listeners: new Set(),
+  async select(id) {
+    const { bank, number } = parseCombiId(id);
+    if (!midi || !(await midi.selectCombi(bank, number))) return false;   // the header status explains why
+    this.current = id;
+    this.lastSentAt = performance.now();
+    setData({ ...data, lastSelected: id });
+    for (const fn of this.listeners) fn(id);
+    return true;
+  },
+  subscribe(fn) { this.listeners.add(fn); },
+};
+
+const tabs = [...document.querySelectorAll('.tab')];
+const views = { combis: document.getElementById('panel-root'), songs: document.getElementById('songs-root') };
+const panels = {};
+
+function showView(view) {
+  for (const [name, root] of Object.entries(views)) root.hidden = name !== view;
+  for (const t of tabs) {
+    const on = t.dataset.view === view;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', String(on));
+  }
+  if (data.view !== view) setData({ ...data, view });
+  panels[view]?.refresh();
+}
+for (const t of tabs) t.addEventListener('click', () => showView(t.dataset.view));
+
 function renderPorts() {
   const outputs = midi ? midi.outputs() : [];
   portSelect.replaceChildren(...outputs.map(o => new Option(o.name, o.id)));
@@ -56,7 +92,10 @@ async function start() {
     showStatus(midi.status);
     renderPorts();
   }
-  mountCombiPanel(document.getElementById('panel-root'), { combis: COMBIS, getData, setData, midi });
+  const deps = { combis: COMBIS, getData, setData, midi, selection };
+  panels.combis = mountCombiPanel(views.combis, deps);
+  panels.songs = mountSongPanel(views.songs, deps);
+  showView(data.view);
 }
 
 portSelect.addEventListener('change', () => {

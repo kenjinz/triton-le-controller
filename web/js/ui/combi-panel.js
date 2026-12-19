@@ -17,7 +17,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function mountCombiPanel(root, { combis, getData, setData, midi }) {
+export function mountCombiPanel(root, { combis, getData, setData, selection }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const state = {
     bank: parseCombiId(getData().lastSelected)?.bank ?? 'A',
@@ -146,11 +146,13 @@ export function mountCombiPanel(root, { combis, getData, setData, midi }) {
   }
 
   // ---------------------------------------------------------------- actions
-  async function select(id) {
-    const { bank, number } = parseCombiId(id);
-    if (!midi || !(await midi.selectCombi(bank, number))) return;   // the header status explains why
+  function select(id) {
+    return selection.select(id);
+  }
+
+  // Also called when another panel (Songs) changes the sound.
+  function markCurrent(id) {
     state.current = id;
-    setData({ ...getData(), lastSelected: id });
     for (const cell of grid.querySelectorAll('.cell.current')) cell.classList.remove('current');
     grid.querySelector(`.pick[data-id="${id}"]`)?.parentElement.classList.add('current');
     renderLcd();
@@ -255,7 +257,10 @@ export function mountCombiPanel(root, { combis, getData, setData, midi }) {
     }
   });
 
+  selection.subscribe(markCurrent);
+
   document.addEventListener('keydown', e => {
+    if (root.hidden) return;
     const typing = e.target.matches('input, select, textarea');
     if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }   // holding Enter selects once
     if ((e.key === '/' && !typing) || (e.key === 'f' && (e.ctrlKey || e.metaKey))) {

@@ -7,7 +7,10 @@ const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null
 
 test('defaults', () => {
   assert.equal(SCHEMA_VERSION, 1);
-  assert.deepEqual(defaultData(), { version: 1, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null });
+  assert.deepEqual(defaultData(), {
+    version: 1, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
+    songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
+  });
   assert.deepEqual(loadData(mem()), defaultData());
 });
 
@@ -68,4 +71,31 @@ test('import drops invalid ids and clamps channel', () => {
   assert.deepEqual(d.favourites, ['A002']);
   assert.equal(d.channel, 16);
   assert.equal(importData('{"renames":{},"favourites":[],"channel":"x"}').channel, 4);
+});
+
+test('songs, footswitch and view round trip; bad entries dropped', () => {
+  const s = mem();
+  const d = {
+    ...defaultData(),
+    songs: [{ id: 's1', name: 'Gig opener', steps: ['A001', 'B008', 'C100', 'A001'] }],
+    activeSong: 's1',
+    footswitch: { next: { kind: 'cc', channel: 4, cc: 82, downHigh: true }, prev: null },
+    view: 'songs',
+  };
+  saveData(s, d);
+  assert.deepEqual(loadData(s), d);
+  s.setItem(STORAGE_KEY, JSON.stringify({
+    songs: [{ id: 's1', name: ' ', steps: ['A001', 'D000'] }, { id: 's1', name: 'dup' }, 'junk', { name: 'no id' }],
+    activeSong: 'gone', footswitch: { next: { kind: 'cc', channel: 4, cc: 0 } }, view: 'x',
+  }));
+  const l = loadData(s);
+  assert.deepEqual(l.songs, [{ id: 's1', name: 'Untitled song', steps: ['A001'] }]);
+  assert.equal(l.activeSong, null);
+  assert.deepEqual(l.footswitch, { next: null, prev: null });
+  assert.equal(l.view, 'combis');
+});
+
+test('a songs-only file can be imported', () => {
+  assert.deepEqual(importData('{"songs":[{"id":"a","name":"X","steps":["B008"]}]}').songs,
+    [{ id: 'a', name: 'X', steps: ['B008'] }]);
 });

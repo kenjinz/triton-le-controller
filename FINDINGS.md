@@ -1,6 +1,6 @@
 # KORG TRITON Le – MIDI Control: Findings & Proposal
 
-_Last updated: 2026-12-19 (Combination browser built)_
+_Last updated: 2026-12-19 (Songs + footswitch learn added)_
 
 ## 1. Goal
 
@@ -102,6 +102,9 @@ Ways to get there:
 3. Confirm Combination mode: run `tests/hardware/midi_mode_check.py` (plays A001/A003/A015 and compares them with the Combination vs
    Program descriptions). **Confirmed 2026-12-19: Combination mode** (A001, A003, A015 all matched).
 4. ~~Design decisions for the app.~~ **Done.** See `docs/superpowers/specs/2026-12-19-combi-browser-design.md`.
+5. **Footswitch:** the Korg's Global "Foot Switch Assign" can't be read (Exclusive off, LCD broken). The Songs tab's
+   *Learn* button shows what the ASSIGNABLE SWITCH actually sends (CC or Program Change). Not yet tried with a real
+   switch.
 
 ## 8. Files in this project
 

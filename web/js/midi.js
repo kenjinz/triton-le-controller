@@ -1,4 +1,5 @@
-// Web MIDI output handling: pick the QUAD-CAPTURE port, track status, send combination selects.
+// Web MIDI handling: pick the QUAD-CAPTURE output, track status, send combination selects, and pass on messages
+// from every MIDI input (the Korg's MIDI OUT, or a USB MIDI foot controller) for the footswitch feature.
 // The MIDIAccess object is injected so this can be unit-tested with a fake.
 
 import { selectCombiMessages, panicMessages } from './korg.js';
@@ -29,14 +30,32 @@ export class MidiController {
   #channel;
   #status = 'no-port';
   #onChange;
+  #listener = null;
 
   constructor(access, { savedPortId = null, channel = 4, onChange = () => {} } = {}) {
     this.#access = access;
     this.#preferredId = savedPortId;
     this.#channel = channel;
     this.#onChange = onChange;
-    access.onstatechange = () => this.#refreshPort();
+    access.onstatechange = () => { this.#refreshPort(); this.#attachInputs(); };
     this.#refreshPort();
+  }
+
+  // fn(bytes) for every message from any MIDI input, except clock / active sensing. One listener at a time.
+  listen(fn) {
+    this.#listener = fn;
+    this.#attachInputs();
+  }
+
+  #attachInputs() {
+    if (!this.#listener || !this.#access.inputs) return;
+    for (const input of this.#access.inputs.values()) {
+      if (input.state === 'disconnected') continue;
+      input.onmidimessage = e => {
+        const bytes = [...e.data];
+        if (bytes.length && bytes[0] < 0xF8) this.#listener?.(bytes);
+      };
+    }
   }
 
   get status() { return this.#status; }

@@ -1,16 +1,18 @@
 <!DOCTYPE html>
 <!-- UI self-test: the real app with a fake Web MIDI port. Run automatically by tests/ui.test.js (npm test) -->
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
-<header class="topbar"><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
 <output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
-<main id="panel-root"></main><pre id="result">RUNNING</pre>
+<main><section id="panel-root"></section><section id="songs-root" hidden></section></main><pre id="result">RUNNING</pre>
 <script>
   localStorage.clear();
   window.SENT = [];
   const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
     send: b => window.SENT.push(b.map(x => x.toString(16).padStart(2, '0')).join(' ')) };
   window.PORT = port;
-  window.ACCESS = { outputs: new Map([['q', port]]), onstatechange: null };
+  window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
+  window.ACCESS = { outputs: new Map([['q', port]]), inputs: new Map([['in', window.INPUT]]), onstatechange: null };
   navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
 </script>
 <script type="module">
@@ -95,6 +97,62 @@
     check('unplug → not found', $('#status').textContent === 'QUAD-CAPTURE not found');
     ACCESS.outputs.set('q', port); ACCESS.onstatechange({}); await wait();
     check('replug → ready', $('#status').textContent === 'Ready', $('#status').textContent);
+
+    // ---------------------------------------------------------------- Songs
+    const S = sel => document.querySelector('#songs-root ' + sel);
+    const songLcd = () => S('.lcd-id').textContent + ' | ' + S('.lcd-meta').textContent;
+    $('#tab-songs').click(); await wait();
+    check('Songs tab shows the songs panel only', !$('#songs-root').hidden && $('#panel-root').hidden);
+    S('.song-empty button').click(); await wait();
+    check('create a song', S('.song-item.active') && !S('.song-editor').hidden);
+    const stepsInput = S('.steps-input');
+    stepsInput.value = 'A01 B08 C100 A01 C100 B08 X9'; stepsInput.dispatchEvent(new Event('input')); stepsInput.blur(); await wait();
+    check('six steps from short forms, repeats kept', [...document.querySelectorAll('#songs-root .step-id')].map(e => e.textContent).join(' ')
+      === 'A001 B008 C100 A001 C100 B008');
+    check('unreadable step reported', S('.steps-feedback').textContent.includes('X9'));
+    check('steps saved', JSON.parse(localStorage.getItem('tritonle.v1')).songs[0].steps.length === 6);
+
+    SENT.length = 0; key(' ', {}, document.body); await wait();
+    check('Space starts the song at step 1 (A001)', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 01"]', JSON.stringify(SENT));
+    SENT.length = 0; key('PageDown', {}, document.body); await wait();
+    check('Page Down → B008', JSON.stringify(SENT) === '["b3 00 00","b3 20 01","c3 08"]', JSON.stringify(SENT));
+    key('ArrowRight', {}, document.body); await wait();
+    check('→ → C100, LCD shows step 3 of 6 and next', songLcd().startsWith('C100 |') && songLcd().includes('step 3 of 6')
+      && songLcd().includes('next: A001'), songLcd());
+    SENT.length = 0; key('PageUp', {}, document.body); await wait();
+    check('Page Up → back to B008', JSON.stringify(SENT) === '["b3 00 00","b3 20 01","c3 08"]', JSON.stringify(SENT));
+    key('4', {}, document.body); await wait();
+    check('key 4 jumps to step 4 (A001 again)', songLcd().startsWith('A001 |') && songLcd().includes('step 4 of 6'), songLcd());
+    check('current step highlighted', S('.step.current')?.dataset.index === '3');
+
+    // footswitch learned as a CC (switch assigned to a controller)
+    S('.fs-learn[data-dir="next"]').click(); await wait();
+    check('learning waits for a press', S('.fs-value').textContent.startsWith('Press the switch'));
+    MIDI_IN([0x93, 60, 90]); await wait();
+    check('a played note is not learned', S('.fs-value').textContent.startsWith('Press the switch'));
+    SENT.length = 0; MIDI_IN([0xB3, 82, 127]); MIDI_IN([0xB3, 82, 0]); await wait();
+    check('learned CC#82 without changing the sound', S('.fs-value').textContent === 'CC#82, ch 4' && SENT.length === 0, S('.fs-value').textContent);
+    await wait(200);
+    MIDI_IN([0xB3, 82, 127]); await wait(); MIDI_IN([0xB3, 82, 0]); await wait();
+    check('footswitch press → step 5 (C100); release does nothing', songLcd().startsWith('C100 |') && songLcd().includes('step 5 of 6'), songLcd());
+
+    // footswitch learned as Program Change (Korg switch set to Program Up): the song order must win
+    S('.fs-learn[data-dir="next"]').click(); await wait();
+    SENT.length = 0; MIDI_IN([0xB3, 0, 0]); MIDI_IN([0xB3, 32, 2]); MIDI_IN([0xC3, 101]); await wait();
+    check('learned Program Change; restores the sound the Korg left', S('.fs-value').textContent === 'Program Change, ch 4'
+      && JSON.stringify(SENT) === '["b3 00 00","b3 20 02","c3 64"]', JSON.stringify(SENT));
+    check('Program Change binding shows a note', S('.fs-note').textContent.includes('blip'));
+    await wait(300);
+    SENT.length = 0; MIDI_IN([0xB3, 0, 0]); MIDI_IN([0xB3, 32, 2]); MIDI_IN([0xC3, 101]); await wait();
+    check('Korg jumps to C101 itself → app sends the song step B008', JSON.stringify(SENT) === '["b3 00 00","b3 20 01","c3 08"]', JSON.stringify(SENT));
+    await wait(300);
+    SENT.length = 0; MIDI_IN([0xC3, 9]); await wait();
+    check('at the last step, a Program Up press is undone (B008 resent)', JSON.stringify(SENT) === '["b3 00 00","b3 20 01","c3 08"]', JSON.stringify(SENT));
+
+    $('#tab-combis').click(); await wait();
+    check('browser LCD follows the song selection', lcd().startsWith('B008 ') && !$('.lcd').classList.contains('empty'), lcd());
+    SENT.length = 0; key(' ', {}, document.body); await wait(300); MIDI_IN([0xC3, 9]); await wait();
+    check('song keys and footswitch do nothing on the Combinations tab', SENT.length === 0, JSON.stringify(SENT));
 
     $('#channel-select').value = '1'; $('#channel-select').dispatchEvent(new Event('change'));
     SENT.length = 0; $('#panic').click(); await wait();

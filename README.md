@@ -10,9 +10,35 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 - Lists banks A–C with the factory name and category of every Combination.
 - Click a name (or use the arrow keys and Enter) to select it on the keyboard instantly.
 - Search by name or category, star favourites, and rename entries that a previous owner changed.
-- Renames and favourites are stored in the browser; **Export names / Import names** saves them to a JSON file.
+- Renames, favourites and songs are stored in the browser; **Export names / Import names** saves them to a JSON file.
 - **Stop all notes** button for stuck notes.
+- **Songs** tab: list the combinations a song needs, in order and with repeats (e.g. `A001 B008 C100 A001 C100 B008`),
+  then step through them live with **Next / Previous**: on-screen buttons, Space / Page Down / Page Up / arrow keys,
+  1–9 to jump, a USB page-turner pedal, or a **footswitch** (see below).
 - Only selects sounds. It never writes anything to the keyboard.
+- Listens to the keyboard's MIDI OUT (and any other MIDI input) only for the footswitch.
+
+## Songs and footswitches
+
+A song only stores references such as `B008`; switching sends the same Bank Select + Program Change as a click, so
+nothing on the keyboard is moved or overwritten. Type the steps as `A1`, `A01` or `A001`, separated by spaces.
+
+The TRITON Le cuts held notes when the combination changes (it has no smooth sound transition), so switch in a short
+gap between phrases. The switch itself takes about a millisecond.
+
+**Footswitch (BOSS FS-5U, FS-7 or similar).** Plug it into the keyboard's **ASSIGNABLE SWITCH** jack, open the Songs
+tab, click **Learn** next to *Next* and press the switch once. What the switch sends depends on the keyboard's Global
+"Foot Switch Assign" setting, which can't be read on this keyboard, so the app learns it instead:
+
+| The keyboard's switch is set to | What happens on a press |
+|---|---|
+| a controller (CC) | The keyboard's sound doesn't change by itself; the app selects the next step. |
+| Program Up / Down | The keyboard jumps to the neighbouring combination (A001 → A002), and the app immediately sends the song's step instead (→ B008). You may hear a very short blip. |
+| Off / nothing over MIDI | Nothing arrives (Learn says so after 15 s). Use a USB MIDI foot controller or a USB page-turner pedal instead. |
+
+The **Last MIDI received** line shows what the keyboard sends, which helps when setting this up. Avoid the DAMPER
+jack: it also sustains notes. The FS-5U has a polarity switch; either position works with Learn. The switch only acts
+while the Songs tab is open.
 
 ## Requirements
 
