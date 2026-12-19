@@ -137,6 +137,7 @@ channelSelect.addEventListener('change', () => {
   const ch = Number(channelSelect.value);
   midi?.setChannel(ch);
   setData({ ...data, channel: ch });
+  panels.layers?.refresh();   // greyed lanes and zone colours depend on the channel
 });
 
 panicBtn.addEventListener('click', () => midi?.panic());

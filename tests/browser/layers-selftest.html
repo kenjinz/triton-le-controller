@@ -90,15 +90,15 @@
     SENT.length = 0;
     L('.switch .original').click(); await wait(100);
     check('Original: only the select, no dump', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 00"]', JSON.stringify(SENT));
-    check('Original active, use original, ✎ gone', pressed() === 'Original (Korg)=true, My version=false'
-      && saved().layers.A000.use === 'original' && !$('.pick[data-id="A000"] .mine-mark'), pressed());
+    check('Original active, entry without edits removed, ✎ gone', pressed() === 'Original (Korg)=true, My version=false'
+      && !saved().layers.A000 && !$('.pick[data-id="A000"] .mine-mark'), pressed());
     SENT.length = 0;
     L('.switch .original').click(); await wait(50);
     check('Original again: nothing sent', SENT.length === 0, JSON.stringify(SENT));
 
     window.KORG_OPTS = { refuseLive: true };
     L('.switch .mine').click(); await wait(100);
-    check('Korg refuses → Original stays active', pressed() === 'Original (Korg)=true, My version=false' && saved().layers.A000.use === 'original', pressed());
+    check('Korg refuses → Original stays active', pressed() === 'Original (Korg)=true, My version=false' && (saved().layers.A000?.use ?? 'original') === 'original', pressed());
     check('Korg refuses → error line', L('.layers-error').textContent.includes('not loaded') && !L('.layers-error').hidden, L('.layers-error').textContent);
     check('Korg refuses → no ✎', !$('.pick[data-id="A000"] .mine-mark'));
     window.KORG_OPTS = {};
@@ -127,11 +127,28 @@
 
     // ---------------------------------------------------------------- one read at a time, latest wins
     SENT.length = 0;
-    await pick('A001'); await pick('A002'); await wait(150);
+    // Count 1D reads in flight (request sent, 4D reply not yet delivered) and every Combination whose lanes were shown.
+    let inFlight = 0, maxInFlight = 0;
+    const shown = new Set();
+    const korgReply = window.KORG_REPLY, midiIn = window.MIDI_IN;
+    window.KORG_REPLY = b => { if (b[4] === 0x1D) { inFlight++; maxInFlight = Math.max(maxInFlight, inFlight); } return korgReply(b); };
+    window.MIDI_IN = b => { if (b[4] === 0x4D) inFlight--; midiIn(b); };
+    const watch = new MutationObserver(() => { if (L('.lane')) shown.add(L('.layers-id').textContent); });
+    watch.observe($('#layers-root'), { childList: true, subtree: true, characterData: true });
+    $('.pick[data-id="A001"]').click(); $('.pick[data-id="A002"]').click(); await wait(150);
+    watch.disconnect();
+    window.KORG_REPLY = korgReply; window.MIDI_IN = midiIn;
     const reads = SENT.filter(m => m.includes(' 63 1d '));
     check('quick selections: the newest is shown', L('.layers-id').textContent === 'A002' && lane(1), L('.layers-id').textContent);
     check('quick selections: reads one at a time, last one A002', reads.at(-1) === 'f0 42 33 63 1d 20 02 00 f7'
       && SENT.indexOf('f0 42 33 63 1d 20 02 00 f7') > SENT.indexOf('c3 02'), JSON.stringify(SENT.map(m => m.slice(0, 24))));
+    check('quick selections: A001 never shown, at most one read in flight', !shown.has('A001') && maxInFlight === 1,
+      `${[...shown]} max ${maxInFlight}`);
+    SENT.length = 0;
+    L('.switch .mine').click(); L('.switch .mine').click(); await wait(100);
+    check('double-click on My version: exactly one 49', SENT.filter(isDump).length === 1, JSON.stringify(SENT.map(m => m.slice(0, 20))));
+    L('.switch .original').click(); await wait(100);
+    check('Original with no edits removes the entry', !saved().layers.A002, JSON.stringify(saved().layers.A002));
 
     // ---------------------------------------------------------------- the Korg does not answer
     window.KORG_SILENT = true;
@@ -145,6 +162,128 @@
     SENT.length = 0;
     L('.read-again').click(); await wait(100);
     check('Read again works once the Korg answers', SENT.includes('f0 42 33 63 1d 20 03 00 f7') && document.querySelectorAll('#layers-root .lane').length === 8);
+
+    // ---------------------------------------------------------------- editing (A003, no entry: Original showing)
+    const { decode7, parseTimbres } = await import('/web/js/korg-sysex.js');
+    const dumps = () => SENT.filter(isDump);
+    const sentT = (m, t) => parseTimbres(decode7(m.split(' ').slice(6, -1).map(h => parseInt(h, 16))))[t - 1];
+    const E = s => L('.layer-editor ' + s);
+    const fire = (node, type) => node.dispatchEvent(new Event(type, { bubbles: true }));
+    const slide = (v, type = 'input') => { E('.volume').value = String(v); fire(E('.volume'), type); };
+    check('editor hidden until a lane is picked', L('.layer-editor').hidden);
+    lane(4).click(); lane(5).click();
+    check('greyed lanes are not selectable', L('.layer-editor').hidden && !lane(4).classList.contains('sel') && !lane(5).classList.contains('sel'));
+    check('greyed EXT lane: on/off box disabled; Off lane box enabled', lane(4).querySelector('input[type=checkbox]').disabled
+      && !lane(3).querySelector('input[type=checkbox]').disabled && !lane(1).querySelector('input[type=checkbox]').disabled);
+    lane(1).click();
+    check('T1 picked → editor row: T1, keys C2–B3, volume 100, octave 0', !L('.layer-editor').hidden && lane(1).classList.contains('sel')
+      && E('.lane-t').textContent === 'T1' && E('.keys').textContent === 'C2–B3' && E('.volume').value === '100'
+      && E('.volume-value').textContent === '100' && E('.octave').textContent === '0', L('.layer-editor').textContent);
+    check('editor: Sound shows A001', E('.sound').value === 'A001', E('.sound').value);
+    SENT.length = 0;
+    slide(80); slide(80, 'change'); await wait(100);
+    check('volume 80: exactly one 49, T1 volume 80', dumps().length === 1 && sentT(dumps()[0], 1).volume === 80
+      && !SENT.some(m => m.startsWith('c3')), JSON.stringify(SENT.map(m => m.slice(0, 20))));
+    check('first edit flips to My version and shows ✎', pressed() === 'Original (Korg)=false, My version=true'
+      && !!$('.pick[data-id="A003"] .mine-mark') && saved().layers.A003?.use === 'mine'
+      && saved().layers.A003.overrides.t1?.volume === 80, pressed());
+    check('lane meta follows: vol 80', lane(1).querySelector('.lane-meta').textContent === 'vol 80 · oct 0', lane(1).querySelector('.lane-meta').textContent);
+    await wait(200);
+    SENT.length = 0;
+    slide(81); slide(82); slide(83); slide(83, 'change'); await wait(300);
+    check('three quick slides + release: at most 2 sends, the last one 83', dumps().length >= 1 && dumps().length <= 2
+      && sentT(dumps().at(-1), 1).volume === 83, `${dumps().length} ${dumps().map(m => sentT(m, 1).volume)}`);
+    SENT.length = 0;
+    E('.oct-up').click(); await wait(200);
+    check('Octave +: transpose 12 sent', dumps().length === 1 && sentT(dumps()[0], 1).transpose === 12 && E('.octave').textContent === '+1',
+      E('.octave').textContent);
+    E('.oct-up').click(); await wait(200); E('.oct-up').click(); await wait(200);
+    check('Octave + stops at +2 (24)', saved().layers.A003.overrides.t1.transpose === 24 && E('.oct-up').disabled, E('.octave').textContent);
+    E('.oct-down').click(); await wait(200); E('.oct-down').click(); await wait(200);
+    check('Octave − back to 0', saved().layers.A003.overrides.t1.transpose === 0 && E('.octave').textContent === '0', E('.octave').textContent);
+    SENT.length = 0;
+    const track = lane(1).querySelector('.lane-track').getBoundingClientRect();
+    const d4 = geometry.find(k => k.note === 62);
+    const x = track.left + (d4.left + d4.width / 2) / 100 * track.width;
+    const ptr = (node, type, clientX) => node.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX, clientY: track.top + 5 }));
+    ptr(lane(1).querySelector('.grip.high'), 'pointerdown', track.left + track.width * 0.3);
+    ptr(document, 'pointermove', x - 30); ptr(document, 'pointermove', x); ptr(document, 'pointerup', x);
+    await wait(250);
+    check('dragging T1 top handle to D4 → top 62 sent', dumps().length >= 1 && sentT(dumps().at(-1), 1).top === 62
+      && lane(1).querySelector('.lane-bar').title === 'C2–D4' && E('.keys').textContent === 'C2–D4',
+      `${dumps().map(m => sentT(m, 1).top)} ${lane(1).querySelector('.lane-bar')?.title}`);
+    check('bottom handle can not pass the top', (() => {
+      ptr(lane(1).querySelector('.grip.low'), 'pointerdown', track.left);
+      ptr(document, 'pointermove', track.right - 2); ptr(document, 'pointerup', track.right - 2);
+      return saved().layers.A003.overrides.t1.bottom === 62;
+    })(), JSON.stringify(saved().layers.A003.overrides.t1));
+    await wait(250);
+    SENT.length = 0;
+    lane(3).querySelector('input[type=checkbox]').click(); await wait(200);
+    check('on/off box: T3 Off → on (status 0) sent', dumps().length === 1 && sentT(dumps()[0], 3).status === 0
+      && !lane(3).classList.contains('off'), lane(3).className);
+    window.KORG_OPTS = { refuseLive: true };
+    slide(50); slide(50, 'change'); await wait(150);
+    check('refused edit is undone: slider back to 83, store 83, error line', E('.volume').value === '83'
+      && saved().layers.A003.overrides.t1.volume === 83 && !L('.layers-error').hidden && L('.layers-error').textContent.length > 0,
+      `${E('.volume').value} ${L('.layers-error').textContent}`);
+    window.KORG_OPTS = {};
+    await wait(200);
+
+    // ---------------------------------------------------------------- ordering: no stale 49 after another selection
+    SENT.length = 0;
+    slide(70); slide(71);
+    $('.pick[data-id="A001"]').click(); await wait(5); slide(71, 'change');
+    await wait(300);
+    const pc = SENT.indexOf('c3 01');
+    check('selecting A001 mid-slide: no 49 after its Program Change', pc >= 0 && !SENT.slice(pc + 1).some(isDump),
+      JSON.stringify(SENT.map(m => m.slice(0, 20))));
+    check('A001 shown, read after the selection', L('.layers-id').textContent === 'A001' && SENT.indexOf('f0 42 33 63 1d 20 01 00 f7') > pc);
+    check('A003 keeps its confirmed edits', saved().layers.A003.overrides.t1.volume >= 70, JSON.stringify(saved().layers.A003.overrides.t1));
+
+    // ---------------------------------------------------------------- sound names
+    const progress = [];
+    const watchNames = new MutationObserver(() => progress.push(L('.names-status').textContent));
+    watchNames.observe(L('.names-status'), { childList: true, subtree: true, characterData: true });
+    SENT.length = 0;
+    L('.read-names').click();
+    for (let i = 0; i < 300 && (L('.read-names').disabled || !saved().programs?.D); i++) await wait(20);
+    watchNames.disconnect();
+    check('Read sound names: 4 program bank requests (1c)', SENT.filter(m => m.includes(' 63 1c ')).length === 4, JSON.stringify(SENT.map(m => m.slice(0, 20))));
+    check('Read sound names: progress text', progress.includes('Reading program bank B… (2 of 4)'), JSON.stringify(progress));
+    check('Read sound names: stored, T1 label A001 A001 Prog', saved().programs?.A?.names?.[1] === 'A001 Prog'
+      && lane(1).querySelector('.lane-label').textContent === 'A001 A001 Prog', lane(1).querySelector('.lane-label').textContent);
+    lane(1).click();
+    check('picker lists A–D names', E('.sound').value === 'A001 A001 Prog' && L('datalist').options.length === 512
+      && [...L('datalist').options].some(o => o.value === 'D127 D127 Prog'), `${E('.sound').value} ${L('datalist')?.options.length}`);
+    SENT.length = 0;
+    E('.sound').value = 'B002 B002'; fire(E('.sound'), 'change'); await wait(200);
+    check('inexact sound label: nothing sent, picker back to A001', dumps().length === 0 && E('.sound').value === 'A001 A001 Prog', E('.sound').value);
+    E('.sound').value = 'B002 B002 Prog'; fire(E('.sound'), 'change'); await wait(200);
+    check('picking B002 B002 Prog sends T1 bank 1 program 2', dumps().length === 1 && sentT(dumps()[0], 1).bank === 1
+      && sentT(dumps()[0], 1).program === 2 && lane(1).querySelector('.lane-label').textContent === 'B002 B002 Prog',
+      dumps().map(m => JSON.stringify(sentT(m, 1))).join());
+
+    // ---------------------------------------------------------------- GM label, channel change re-renders
+    window.KORG_OPTS = { gm: true };
+    await pick('A005'); await wait(100);
+    check('GM timbre labelled GM 012', lane(6).querySelector('.lane-label')?.textContent === 'GM 012', lane(6).textContent);
+    window.KORG_OPTS = {};
+    $('#channel-select').value = '1'; fire($('#channel-select'), 'change'); await wait();
+    check('channel 1: T5 (channel 1) no longer greyed', !lane(5).classList.contains('greyed'), lane(5).className);
+    $('#channel-select').value = '4'; fire($('#channel-select'), 'change'); await wait();
+    check('channel 4 again: T5 greyed', lane(5).classList.contains('greyed'), lane(5).className);
+
+    // ---------------------------------------------------------------- busy while the tab is hidden: read on next show
+    window.KORG_SILENT = true;
+    L('.switch .mine').click(); await wait(20);
+    $('#tab-combis').click(); await pick('A009');
+    await wait(2200);
+    window.KORG_SILENT = false;
+    check('selection while busy and hidden: nothing read', !SENT.includes('f0 42 33 63 1d 20 09 00 f7'), JSON.stringify(SENT.slice(-4)));
+    SENT.length = 0;
+    $('#tab-layers').click(); await wait(100);
+    check('shown again: A009 read', SENT.includes('f0 42 33 63 1d 20 09 00 f7') && L('.layers-id').textContent === 'A009', JSON.stringify(SENT));
 
     // ---------------------------------------------------------------- hidden tab: no reading
     $('#tab-combis').click(); SENT.length = 0;

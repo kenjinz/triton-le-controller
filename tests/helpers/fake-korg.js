@@ -17,8 +17,8 @@ export function fakeCombiBank(bank) {
 }
 
 // One combination: T1 INT ch16 bank 0 prog 1 keys 36-59 vol 100 | T2 INT ch16 bank 1 prog 2 keys 60-127 vol 90 tr +12 |
-// T3 Off | T4 EXT | T5 INT ch 0 | T6-T8 Off vol 0.
-export function fakeCombi(bank, number) {
+// T3 Off | T4 EXT | T5 INT ch 0 | T6-T8 Off vol 0. gm: T6 uses GM bank 4, program 12 instead.
+export function fakeCombi(bank, number, { gm = false } = {}) {
   const rec = new Array(COMBI_SIZE).fill(0);
   rec.splice(0, 16, ...text16(`${bank}${String(number).padStart(3, '0')} Test`));
   rec[118] = number % 16;
@@ -31,6 +31,7 @@ export function fakeCombi(bank, number) {
   set(2, { program: 2, bank: 1, volume: 90, transpose: 12, bottom: 60 });
   set(3, { status: 1 }); set(4, { status: 2 }); set(5, { channel: 0 });
   for (const t of [6, 7, 8]) set(t, { status: 1 });
+  if (gm) set(6, { status: 1, bank: 4, program: 12 });
   return rec;
 }
 
@@ -52,9 +53,9 @@ export function fakeGlobal() {
 
 // Returns the bytes the Korg would answer to `request` (or null for no answer).
 // truncate: 'global' or a bank letter -> that dump arrives short (bytes lost in the driver); wrongBank: a bank letter
-// whose reply claims to be another bank.
+// whose reply claims to be another bank; gm: single Combinations come with a GM timbre (see fakeCombi).
 export function korgReply(request, { channel = 4, failBank = null, errorCode = 0, truncate = null, wrongBank = null,
-  refuseLive = false } = {}) {
+  refuseLive = false, gm = false } = {}) {
   const g = 0x30 | (channel - 1);
   if (request[1] !== 0x42 || request[2] !== g || request[3] !== 0x63) return null;
   const head = [0xF0, 0x42, g, 0x63];
@@ -63,7 +64,7 @@ export function korgReply(request, { channel = 4, failBank = null, errorCode = 0
     case 0x0E: return [...head, 0x51, 0x00, ...encode7(fakeGlobal()).slice(0, truncate === 'global' ? 300 : undefined), 0xF7];
     case 0x1D: {
       if ((request[5] & 0xF0) === 0x20) {
-        return [...head, 0x4D, 0x00, request[5], request[6], ...encode7(fakeCombi(BANKS[request[5] & 0x03], request[6])), 0xF7];
+        return [...head, 0x4D, 0x00, request[5], request[6], ...encode7(fakeCombi(BANKS[request[5] & 0x03], request[6], { gm })), 0xF7];
       }
       const bank = BANKS[request[5] & 0x03];
       if (bank === failBank) return [...head, 0x24, errorCode, 0xF7];

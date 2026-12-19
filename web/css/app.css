@@ -329,3 +329,23 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
   margin-top: 12px; padding: 10px 12px; display: flex; gap: 16px; flex-wrap: wrap; align-items: center;
   background: var(--surface); border: 1px solid #9aa0a6; border-radius: 6px; font-size: 13px;
 }
+.layers-message .spacer { flex: 1; }
+.names-status { font-size: 0.92em; color: var(--ink-soft); }
+.names-status.error { color: #8f2a1d; }
+.lane:not(.greyed) .lane-bar:has(.grip) { cursor: pointer; padding: 0 14px; }
+.lane.sel .lane-bar { outline: 3px solid #1b5fa6; outline-offset: 1px; }
+.grip {
+  position: absolute; top: 0; bottom: 0; width: 7px; background: rgba(0, 0, 0, 0.22); cursor: ew-resize; touch-action: none;
+}
+.grip.low { left: 0; }
+.grip.high { right: 0; }
+.layer-editor .ed-group { display: inline-flex; align-items: center; gap: 6px; }
+.layer-editor input, .layer-editor button {
+  font: inherit; color: var(--ink); background: #fff; border: 1px solid #9aa0a6; border-radius: 4px;
+}
+.layer-editor .sound { width: 200px; padding: 3px 6px; }
+.layer-editor .volume { width: 140px; padding: 0; border: 0; background: none; }
+.layer-editor .volume-value, .layer-editor .octave { min-width: 2.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.layer-editor .oct-down, .layer-editor .oct-up { padding: 2px 10px; cursor: pointer; }
+.layer-editor button:disabled, .layer-editor input:disabled { opacity: 0.5; cursor: default; }
+.layer-editor .read-names-inline { padding: 3px 10px; color: var(--ink-soft); }
