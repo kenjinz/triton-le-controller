@@ -10,6 +10,7 @@ import { currentCombiDump } from './korg-sysex.js';
 import { liveReply } from './korg-live.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
+import { mountLayerPanel } from './ui/layer-panel.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
@@ -76,7 +77,11 @@ const selection = {
 };
 
 const tabs = [...document.querySelectorAll('.tab')];
-const views = { combis: document.getElementById('panel-root'), songs: document.getElementById('songs-root') };
+const views = {
+  combis: document.getElementById('panel-root'),
+  songs: document.getElementById('songs-root'),
+  layers: document.getElementById('layers-root'),
+};
 const panels = {};
 
 function showView(view) {
@@ -113,9 +118,12 @@ async function start() {
     showStatus(midi.status);
     renderPorts();
   }
-  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex };
+  // The Layers switch and Discard change which Combinations play my version: the ✎ marks elsewhere follow.
+  const onLayersChanged = () => { panels.combis?.refresh(); panels.songs?.refresh(); };
+  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged };
   panels.combis = mountCombiPanel(views.combis, deps);
   panels.songs = mountSongPanel(views.songs, deps);
+  panels.layers = mountLayerPanel(views.layers, deps);
   showView(data.view);
 }
 

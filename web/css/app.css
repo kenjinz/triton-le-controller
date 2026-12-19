@@ -259,3 +259,73 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
 .piano .b .piano-marks { left: 3px; right: 3px; bottom: 22px; }
 .piano-mark { display: block; height: 6px; border-radius: 3px; opacity: 0.9; }
 .piano .b .piano-mark { height: 5px; opacity: 0.85; }
+
+/* ---------------------------------------------------------------- layers */
+.layers-top {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 10px;
+  background: linear-gradient(#e2e5e8, #c9cdd1); border: 1px solid #a9aeb3; border-radius: var(--radius-key);
+}
+.layers-lcd {
+  display: flex; gap: 12px; align-items: baseline; padding: 6px 14px; border-radius: var(--radius-key);
+  background: radial-gradient(ellipse at 50% 30%, #c0e4dd, var(--lcd) 70%); color: var(--lcd-ink);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25); font-stretch: condensed;
+}
+.layers-id { font-size: 22px; font-weight: 700; }
+.layers-name { font-size: 20px; font-weight: 600; }
+.switch { display: inline-flex; border: 1px solid #8e949a; border-radius: var(--radius-key); overflow: hidden; }
+.switch button {
+  padding: 6px 14px; border: 0; font: inherit; cursor: pointer; color: var(--ink-soft);
+  background: linear-gradient(#f4f5f6, #d9dcdf);
+}
+.switch button + button { border-left: 1px solid #8e949a; }
+.switch button.active { background: var(--lcd-ink); color: var(--lcd); font-weight: 600; }
+.switch button.mine.active::before { content: "● "; }
+.switch button:disabled { cursor: default; }
+.switch button:disabled:not(.active) { opacity: 0.6; }
+.not-saved { padding: 3px 10px; border-radius: 999px; background: #f6e7b0; font-size: 13px; }
+.layers-top .spacer { flex: 1; }
+.link { padding: 0; border: 0; background: none; font: inherit; color: var(--focus); text-decoration: underline; cursor: pointer; }
+.link:disabled { color: var(--ink-soft); cursor: default; }
+.layers-message { display: flex; align-items: center; gap: 12px; }
+.layers-status { margin: 4px 0; color: var(--ink-soft); }
+.layers-status.error, .layers-error { color: #8f2a1d; }
+.layers-error { margin: 4px 0; }
+
+.layers-body { padding: 4px 0 18px; }
+.lane, .piano-row { display: flex; align-items: center; gap: 8px; height: 32px; border-radius: var(--radius-key); }
+.lane.sel { background: #dde6f2; }
+.lane-head { display: flex; align-items: center; gap: 6px; width: 64px; flex: none; }
+.lane-t {
+  min-width: 26px; padding: 1px 4px; text-align: center; font-size: 12px; font-weight: 700;
+  color: #fff; background: var(--ink); border-radius: 3px;
+}
+.lane-track {
+  position: relative; flex: 1; height: 100%;
+  /* a faint line at every C, lined up with the piano's C keys */
+  background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0 1px, transparent 1px calc(100% * 7 / 36));
+}
+.lane-meta { width: 110px; flex: none; font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.lane-bar, .lane-stub {
+  position: absolute; top: 3px; bottom: 3px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+  border-radius: 5px; font-size: 12px; white-space: nowrap; overflow: hidden;
+}
+.lane-bar {
+  --zone: #8b8f98;
+  color: #fff; background: linear-gradient(var(--zone), color-mix(in srgb, var(--zone) 85%, transparent));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.lane-stub { border: 1px dashed #8e949a; color: var(--ink-soft); background: var(--surface); max-width: 45%; }
+.lane-stub.low { left: 0; }
+.lane-stub.high { right: 0; }
+.clip-low, .clip-high { font-size: 14px; opacity: 0.9; }
+.clip-high { margin-left: auto; }
+.lane-reason { font-style: italic; }
+.lane.greyed .lane-bar { --zone: #a3a8ad; color: #3b4248; }
+.lane.off .lane-bar, .lane.off .lane-stub { opacity: 0.35; }
+.lane.off .lane-meta { opacity: 0.6; }
+.piano-row { height: auto; margin-top: 6px; }
+.piano-row .lane-track { background: none; }
+.layer-editor {
+  margin-top: 12px; padding: 10px 12px; display: flex; gap: 16px; flex-wrap: wrap; align-items: center;
+  background: var(--surface); border: 1px solid #9aa0a6; border-radius: 6px; font-size: 13px;
+}

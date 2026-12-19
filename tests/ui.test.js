@@ -1,5 +1,5 @@
-// Browser UI test: loads tests/browser/ui-selftest.html (the real app with a fake MIDI port) in headless
-// Microsoft Edge and checks every PASS/FAIL line it reports. Skipped when Edge is not installed.
+// Browser UI tests: load each tests/browser/*-selftest.html page listed below in headless Microsoft Edge and check
+// every PASS/FAIL line it reports. Skipped when Edge is not installed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -39,20 +39,28 @@ function dumpDom(url, profile) {
 
 const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
-test('browser UI self-test (headless Edge, fake MIDI port)', { skip: !EDGE && 'Microsoft Edge not installed', timeout: 120_000 }, async () => {
-  const server = await serve();
-  const profile = await mkdtemp(join(tmpdir(), 'tritonle-ui-'));
-  try {
-    const dom = await dumpDom(`http://127.0.0.1:${server.address().port}/tests/browser/ui-selftest.html`, profile);
-    const match = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
-    assert.ok(match, 'self-test page produced no result');
-    const lines = unescape(match[1]).split('\n');
-    const failures = lines.filter(l => l.startsWith('FAIL'));
-    assert.deepEqual(failures, [], failures.join('\n'));
-    assert.ok(lines.includes('RESULT: ALL PASSED'), lines.join('\n'));
-    assert.ok(lines.filter(l => l.startsWith('PASS')).length >= 25, 'too few checks ran');
-  } finally {
-    server.close();
-    await rm(profile, { recursive: true, force: true }).catch(() => {});
-  }
-});
+// Each page is the real app (or a panel of it) with a fake MIDI port; `min` guards against a page that stops early.
+const PAGES = [
+  { page: 'ui-selftest.html', min: 25 },
+  { page: 'layers-selftest.html', min: 15 },
+];
+
+for (const { page, min } of PAGES) {
+  test(`browser self-test ${page} (headless Edge, fake MIDI port)`, { skip: !EDGE && 'Microsoft Edge not installed', timeout: 120_000 }, async () => {
+    const server = await serve();
+    const profile = await mkdtemp(join(tmpdir(), 'tritonle-ui-'));
+    try {
+      const dom = await dumpDom(`http://127.0.0.1:${server.address().port}/tests/browser/${page}`, profile);
+      const match = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
+      assert.ok(match, `${page} produced no result`);
+      const lines = unescape(match[1]).split('\n');
+      const failures = lines.filter(l => l.startsWith('FAIL'));
+      assert.deepEqual(failures, [], failures.join('\n'));
+      assert.ok(lines.includes('RESULT: ALL PASSED'), lines.join('\n'));
+      assert.ok(lines.filter(l => l.startsWith('PASS')).length >= min, `too few checks ran in ${page}`);
+    } finally {
+      server.close();
+      await rm(profile, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+}

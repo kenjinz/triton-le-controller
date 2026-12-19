@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- Layers tab self-test: the real app with a fake Web MIDI port and a simulated Korg. Run by tests/ui.test.js -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<output id="notice" class="notice"></output><output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<main><section id="panel-root"></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
+<script>
+  localStorage.clear();
+  window.SENT = [];
+  // SysEx requests are answered through MIDI_IN by the simulated Korg (tests/helpers/fake-korg.js), with
+  // window.KORG_OPTS as its options, unless window.KORG_SILENT is set.
+  const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
+    send: b => {
+      window.SENT.push([...b].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const reply = b[0] === 0xF0 && !window.KORG_SILENT && window.KORG_REPLY?.([...b]);
+      if (reply) setTimeout(() => window.MIDI_IN(reply), 1);
+    } };
+  window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
+  window.ACCESS = { outputs: new Map([['q', port]]), inputs: new Map([['in', window.INPUT]]), onstatechange: null };
+  navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
+</script>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const L = s => document.querySelector('#layers-root ' + s);
+  const lane = t => L(`.lane[data-t="${t}"]`);
+  const saved = () => JSON.parse(localStorage.getItem('tritonle.v1'));
+  const pick = async id => { $(`.pick[data-id="${id}"]`).click(); await wait(); };
+  const pressed = () => [...document.querySelectorAll('#layers-root .switch button')].map(b => `${b.textContent}=${b.getAttribute('aria-pressed')}`).join(', ');
+  const isDump = m => m.startsWith('f0 42 33 63 49 00');
+  try {
+    const fake = await import('/tests/helpers/fake-korg.js');
+    window.KORG_REPLY = b => fake.korgReply(b, window.KORG_OPTS ?? {});
+    const { keyGeometry, spanOf } = await import('/web/js/ui/piano.js');
+    const geometry = keyGeometry(36, 96);
+    // A007: my version with edits. T1 top → B4; T6 on with its bottom above its top; T7 on below the keyboard.
+    localStorage.setItem('tritonle.v1', JSON.stringify({ version: 3, layers: { A007: { base: fake.fakeCombi('A', 7),
+      overrides: { t1: { top: 71 }, t6: { status: 0, bottom: 100, top: 90 }, t7: { status: 0, bottom: 20, top: 30 } }, use: 'mine' } } }));
+    await import('/web/js/app.js');
+    await wait(200);
+
+    $('#tab-layers').click(); await wait();
+    check('Layers tab shows only the layers panel', !$('#layers-root').hidden && $('#panel-root').hidden && $('#songs-root').hidden);
+    check('nothing selected → Pick a combination first', $('#layers-root').textContent.includes('Pick a combination first'), $('#layers-root').textContent);
+    check('nothing selected → nothing sent', SENT.length === 0, JSON.stringify(SENT));
+
+    $('#tab-combis').click(); await pick('A000'); SENT.length = 0;
+    $('#tab-layers').click();
+    check('reading text while the Korg answers', L('.layers-status').textContent === 'Reading A000 from the Korg…', L('.layers-status').textContent);
+    await wait(100);
+    check('opening Layers reads A000 (1D kind 2)', JSON.stringify(SENT) === '["f0 42 33 63 1d 20 00 00 f7"]', JSON.stringify(SENT));
+    check('8 lanes', document.querySelectorAll('#layers-root .lane').length === 8);
+    check('top bar shows A000 and its name', L('.layers-id').textContent === 'A000' && L('.layers-name').textContent.length > 0,
+      L('.layers-id').textContent + ' ' + L('.layers-name').textContent);
+    check('T1 label A001 (no program names yet)', lane(1).querySelector('.lane-label').textContent === 'A001', lane(1).querySelector('.lane-label').textContent);
+    check('T2 label B002, meta vol 90 · oct +1', lane(2).querySelector('.lane-label').textContent === 'B002'
+      && lane(2).querySelector('.lane-meta').textContent === 'vol 90 · oct +1', lane(2).querySelector('.lane-meta').textContent);
+    check('T4 greyed: external – no sound', lane(4).classList.contains('greyed')
+      && lane(4).querySelector('.lane-reason')?.textContent === 'external – no sound', lane(4).textContent);
+    check('T5 greyed: other channel', lane(5).classList.contains('greyed')
+      && lane(5).querySelector('.lane-reason')?.textContent === 'other channel – not played from the keys', lane(5).textContent);
+    check('T1 not greyed, no reason', !lane(1).classList.contains('greyed') && !lane(1).querySelector('.lane-reason'));
+    check('T3 (Off) faded, box unchecked; T1 box checked', lane(3).classList.contains('off')
+      && !lane(3).querySelector('input[type=checkbox]').checked && lane(1).querySelector('input[type=checkbox]').checked);
+    const bar1 = lane(1).querySelector('.lane-bar');
+    const s1 = spanOf(geometry, 36, 59);
+    check('T1 bar spans C2–B3', bar1.title === 'C2–B3' && Math.abs(parseFloat(bar1.style.left) - s1.left) < 0.01
+      && Math.abs(parseFloat(bar1.style.width) - (s1.right - s1.left)) < 0.01, `${bar1.title} ${bar1.style.left} ${bar1.style.width}`);
+    const bar2 = lane(2).querySelector('.lane-bar');
+    check('T2 bar clipped high only (C4–G9)', !!bar2.querySelector('.clip-high') && !bar2.querySelector('.clip-low') && bar2.title === 'C4–G9', bar2.title);
+    check('piano marks: zone colours under T1 and T2', L('.pkey[data-note="36"] .piano-mark') && L('.pkey[data-note="60"] .piano-mark')
+      && L('.pkey[data-note="36"] .piano-mark').style.background !== L('.pkey[data-note="60"] .piano-mark').style.background);
+    check('switch shows Original (Korg) active', pressed() === 'Original (Korg)=true, My version=false', pressed());
+    check('no entry → Discard hidden, note hidden', L('.discard').hidden && L('.not-saved').hidden);
+
+    // ---------------------------------------------------------------- the switch
+    SENT.length = 0;
+    L('.switch .mine').click(); await wait(100);
+    check('My version: select + one current-buffer dump', SENT.length === 4 && JSON.stringify(SENT.slice(0, 3)) === '["b3 00 00","b3 20 00","c3 00"]'
+      && isDump(SENT[3]), JSON.stringify(SENT.map(m => m.slice(0, 20))));
+    check('My version active', pressed() === 'Original (Korg)=false, My version=true', pressed());
+    check('entry saved: use mine, no edits', saved().layers.A000?.use === 'mine' && JSON.stringify(saved().layers.A000.overrides) === '{}');
+    check('✎ on A000 in the grid', !!$('.pick[data-id="A000"] .mine-mark'));
+    check('note shown with exact copy, Discard hidden (no edits yet)', !L('.not-saved').hidden
+      && L('.not-saved').textContent === 'not saved to the Korg' && L('.discard').hidden);
+    SENT.length = 0;
+    L('.switch .original').click(); await wait(100);
+    check('Original: only the select, no dump', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 00"]', JSON.stringify(SENT));
+    check('Original active, use original, ✎ gone', pressed() === 'Original (Korg)=true, My version=false'
+      && saved().layers.A000.use === 'original' && !$('.pick[data-id="A000"] .mine-mark'), pressed());
+    SENT.length = 0;
+    L('.switch .original').click(); await wait(50);
+    check('Original again: nothing sent', SENT.length === 0, JSON.stringify(SENT));
+
+    window.KORG_OPTS = { refuseLive: true };
+    L('.switch .mine').click(); await wait(100);
+    check('Korg refuses → Original stays active', pressed() === 'Original (Korg)=true, My version=false' && saved().layers.A000.use === 'original', pressed());
+    check('Korg refuses → error line', L('.layers-error').textContent.includes('not loaded') && !L('.layers-error').hidden, L('.layers-error').textContent);
+    check('Korg refuses → no ✎', !$('.pick[data-id="A000"] .mine-mark'));
+    window.KORG_OPTS = {};
+
+    // ---------------------------------------------------------------- my version with edits, discard
+    SENT.length = 0;
+    await pick('A007'); await wait(100);
+    check('another selection reads it', SENT.includes('f0 42 33 63 1d 20 07 00 f7') && L('.layers-id').textContent === 'A007', JSON.stringify(SENT.map(m => m.slice(0, 24))));
+    check('error line cleared for the new combination', L('.layers-error').hidden);
+    check('A007: My version active, Discard shown', pressed() === 'Original (Korg)=false, My version=true' && !L('.discard').hidden, pressed());
+    check('lanes show my edits: T1 C2–B4', lane(1).querySelector('.lane-bar').title === 'C2–B4', lane(1).querySelector('.lane-bar').title);
+    const stub6 = lane(6).querySelector('.lane-stub'), stub7 = lane(7).querySelector('.lane-stub');
+    check('bottom above top → stub with the real range', !!stub6 && !lane(6).querySelector('.lane-bar') && stub6.textContent.includes('E7–F#6'), lane(6).textContent);
+    check('below the keyboard → left stub with the real range', !!stub7 && stub7.classList.contains('low') && stub7.textContent.includes('G#0–F#1'), lane(7).textContent);
+    let asked = null;
+    window.confirm = q => { asked = q; return false; };
+    SENT.length = 0;
+    L('.discard').click(); await wait(50);
+    check('Discard asks first; No keeps everything', asked === 'Discard your version of A007? The Korg\'s original stays.'
+      && saved().layers.A007 && SENT.length === 0, asked);
+    window.confirm = () => true;
+    L('.discard').click(); await wait(100);
+    check('Discard: entry gone, original reselected', !saved().layers.A007 && JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 07"]', JSON.stringify(SENT));
+    check('after Discard: Original active, lanes original, ✎ gone', pressed() === 'Original (Korg)=true, My version=false'
+      && lane(1).querySelector('.lane-bar').title === 'C2–B3' && L('.discard').hidden && !$('.pick[data-id="A007"] .mine-mark'), pressed());
+
+    // ---------------------------------------------------------------- one read at a time, latest wins
+    SENT.length = 0;
+    await pick('A001'); await pick('A002'); await wait(150);
+    const reads = SENT.filter(m => m.includes(' 63 1d '));
+    check('quick selections: the newest is shown', L('.layers-id').textContent === 'A002' && lane(1), L('.layers-id').textContent);
+    check('quick selections: reads one at a time, last one A002', reads.at(-1) === 'f0 42 33 63 1d 20 02 00 f7'
+      && SENT.indexOf('f0 42 33 63 1d 20 02 00 f7') > SENT.indexOf('c3 02'), JSON.stringify(SENT.map(m => m.slice(0, 24))));
+
+    // ---------------------------------------------------------------- the Korg does not answer
+    window.KORG_SILENT = true;
+    await pick('A003');
+    check('silent Korg: reading A003', L('.layers-status').textContent === 'Reading A003 from the Korg…', L('.layers-status').textContent);
+    check('silent Korg: switch not usable while reading', L('.switch').hidden || L('.switch .mine').disabled);
+    await wait(2200);
+    check('silent Korg: no-answer text, nothing editable', L('.layers-status').textContent === 'No reply for A003. Try again.'
+      && !document.querySelector('#layers-root .lane') && L('.switch').hidden, L('.layers-status').textContent);
+    window.KORG_SILENT = false;
+    SENT.length = 0;
+    L('.read-again').click(); await wait(100);
+    check('Read again works once the Korg answers', SENT.includes('f0 42 33 63 1d 20 03 00 f7') && document.querySelectorAll('#layers-root .lane').length === 8);
+
+    // ---------------------------------------------------------------- hidden tab: no reading
+    $('#tab-combis').click(); SENT.length = 0;
+    await pick('A004'); await wait(50);
+    check('Layers tab hidden: selecting reads nothing', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 04"]', JSON.stringify(SENT));
+
+    // ---------------------------------------------------------------- SysEx permission refused
+    const { COMBIS } = await import('/web/data/combis.js');
+    const { mountLayerPanel } = await import('/web/js/ui/layer-panel.js');
+    const fakeSelection = { current: 'A004', listeners: [], select: async () => true, subscribe(fn) { this.listeners.push(fn); } };
+    const spare = document.createElement('div');
+    document.body.append(spare);
+    let spareData = saved();
+    mountLayerPanel(spare, { combis: COMBIS, getData: () => spareData, setData: d => { spareData = d; }, midi: null, sysex: false,
+      selection: fakeSelection }).refresh();
+    check('no SysEx: permission text', spare.textContent.includes('Showing layers needs full MIDI control (SysEx)')
+      && spare.textContent.includes('Site permissions'), spare.textContent);
+    check('no SysEx: nothing editable', !spare.querySelector('.lane') && spare.querySelector('.switch').hidden);
+    SENT.length = 0;
+    $('.pick[data-id="A010"]').click(); await wait();
+    fakeSelection.current = 'A010'; for (const fn of fakeSelection.listeners) fn('A010', null);
+    await wait();
+    check('no SysEx: selecting a combination still works, no SysEx sent', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 0a"]'
+      && $('.lcd-id').textContent === 'A010' && spare.querySelector('.layers-id').textContent === 'A010'
+      && spare.textContent.includes('Showing layers needs full MIDI control (SysEx)'), JSON.stringify(SENT));
+    spare.remove();
+  } catch (e) {
+    failed++; lines.push('FAIL exception: ' + e.stack);
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  $('#result').textContent = lines.join('\n');
+</script></body></html>
