@@ -1,16 +1,18 @@
-// User data: renames, favourites, songs, footswitch bindings, MIDI port/channel, last selection, open tab. Pure functions; `storage` is any object with
+// User data: renames, favourites, songs, footswitch bindings, MIDI port/channel, last selection, open tab, and the
+// combination names synced from the Korg (per bank). Pure functions; `storage` is any object with
 // getItem/setItem (window.localStorage in the browser). Mutators return a new object.
 
 import { BANKS, parseCombiId } from './korg.js';
 import { normalizeBinding } from './footswitch.js';
 
 export const STORAGE_KEY = 'tritonle.v1';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;   // 2: added `korg` (names synced from the Korg); v1 data loads unchanged
 
 export function defaultData() {
   return {
     version: SCHEMA_VERSION, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
+    korg: { categories: [], banks: {} },
   };
 }
 
@@ -41,6 +43,28 @@ function normalizeSongs(list) {
   return songs;
 }
 
+const isValidCombi = c => isObject(c) && typeof c.name === 'string'
+  && Number.isInteger(c.category) && c.category >= 0 && c.category <= 15;
+
+// A bank is kept only whole: 128 valid entries and a readable sync time.
+function normalizeKorg(raw) {
+  const korg = { categories: [], banks: {} };
+  if (!isObject(raw)) return korg;
+  if (Array.isArray(raw.categories)) {
+    korg.categories = raw.categories.slice(0, 16).map(c => (typeof c === 'string' ? c : ''));
+  }
+  if (isObject(raw.banks)) {
+    for (const bank of BANKS) {
+      const b = raw.banks[bank];
+      if (isObject(b) && typeof b.syncedAt === 'string' && !Number.isNaN(Date.parse(b.syncedAt))
+        && Array.isArray(b.combis) && b.combis.length === 128 && b.combis.every(isValidCombi)) {
+        korg.banks[bank] = { syncedAt: b.syncedAt, combis: b.combis.map(c => ({ name: c.name, category: c.category })) };
+      }
+    }
+  }
+  return korg;
+}
+
 // Turn any parsed object into valid Data: unknown/invalid entries are dropped, missing fields defaulted.
 function normalize(raw) {
   const d = defaultData();
@@ -61,6 +85,7 @@ function normalize(raw) {
     d.footswitch = { next: normalizeBinding(raw.footswitch.next), prev: normalizeBinding(raw.footswitch.prev) };
   }
   if (raw.view === 'songs') d.view = 'songs';
+  d.korg = normalizeKorg(raw.korg);
   return d;
 }
 
@@ -92,8 +117,18 @@ export function toggleFavourite(data, id) {
   return { ...data, favourites };
 }
 
+export function setKorgCategories(data, categories) {
+  return { ...data, korg: { ...data.korg, categories: [...categories] } };
+}
+
+export function setKorgBank(data, bank, combis, syncedAt) {
+  return { ...data, korg: { ...data.korg, banks: { ...data.korg.banks, [bank]: { syncedAt, combis: [...combis] } } } };
+}
+
+// Korg names are left out: they can always be synced again from the Korg.
 export function exportData(data) {
-  return JSON.stringify(data, null, 2);
+  const { korg, ...rest } = data;
+  return JSON.stringify(rest, null, 2);
 }
 
 export function importData(text) {
