@@ -1,6 +1,6 @@
 # KORG TRITON Le – MIDI Control: Findings & Proposal
 
-_Last updated: 2026-12-19 (Songs + footswitch learn added)_
+_Last updated: 2026-12-19 (Enable Exclusive turned ON and saved)_
 
 ## 1. Goal
 
@@ -24,6 +24,8 @@ immediately.
 | 1 | `tests/hardware/midi_receive_test.py` | 2026-12-16 | Korg → PC: decode everything the Korg sends |
 | 2 | `tests/hardware/midi_send_test.py` | 2026-12-19 | PC → Korg: notes, Device Inquiry, mode request, bank/program change |
 | 3 | `tests/hardware/midi_probe_test.py` | 2026-12-19 | Korg SysEx requests, mode-change A/B listening test, Combination check |
+| 4 | `tests/hardware/midi_split_probe.py` | 2026-12-19 | Split/layer without SysEx: other MIDI channels, Local Control Off |
+| 5 | `tests/hardware/midi_exclusive_check.py` | 2026-12-19 | Is Enable Exclusive on? (Mode Request; `--watch` while setting it blind) |
 
 Logs: `tests/hardware/logs/`.
 
@@ -40,14 +42,28 @@ Logs: `tests/hardware/logs/`.
 | **Bank Select + Program Change work** | A000, A001, A002, B000, C000 all changed the sound |
 | Bank mapping: A = MSB 0 / LSB 0, B = 0/1, C = 0/2 | Each audibly selected a different sound |
 | Korg is most likely **already in Combination mode** | A000 plays different instruments at the low and high ends (split/layered) |
+| **Local Control Off works over MIDI** (`B3 7A 00`, back on with `B3 7A 7F`) | Keys went completely silent for 15 s while 58 notes still arrived at the PC; normal again after Local On |
+| Some factory combinations were **overwritten** by a previous owner | A003 does not sound like "Bass&WhirlySplit" (it still plays low/mid/high sounds) |
 
-### Not working
+### Enable Exclusive: now ON (2026-12-19)
+
+Set blind on the panel and saved; still on after a power cycle (Mode Request answered: `F0 42 33 63 42 00 00 02 00 00 F7`).
+Mode byte: `00` = Combination, `06` = Global (both observed). Panel buttons: [INC] and [EXIT] dead, [ENTER] unreliable;
+[DEC], VALUE dial, number keys, bank keys, [MENU], [F2], [F8], cursor keys, [GLOBAL], [REC/WRITE] work.
+
+Procedure that worked: [GLOBAL] → [MENU] → [F2] → [F8] (page 2.1 MIDI) → ◄×4 ▼×6 ►×1 (cursor on "Exclusive") →
+VALUE dial one click right → [REC/WRITE] → [F8] (Update Global Setting) → power cycle.
+
+The "Not working" findings below were made **before** this change.
+
+### Not working (before Enable Exclusive was turned on)
 
 | Finding | Evidence | Most likely cause |
 |---|---|---|
 | No reply to Korg-specific SysEx (mode request, current program/combination dump, global dump) | No reply on any of the 16 channel values | **"Enable Exclusive" is OFF** in the Korg's Global MIDI settings |
 | Mode-change SysEx is ignored | Program vs Combination A/B test sounded identical (twice) | Same cause |
 | No Active Sensing from the Korg | None received | Normal for this model; not a problem |
+| Combination A003 answers **only on the Global channel (4)** | Notes on channels 1-3 and 5-16 were silent | Its timbres all follow the Global channel (normal for combis); other combis not tested |
 
 **Note:** the standard Universal Device Inquiry is answered even though Korg-specific SysEx is blocked. This matches
 the Exclusive filter being off.
@@ -61,6 +77,8 @@ the Exclusive filter being off.
 | Show combination names | ⚠️ Only from Korg's **published factory combination list** (wrong for any combination a previous owner overwrote) |
 | Read names / data from the Korg | ❌ Blocked while Enable Exclusive is off |
 | Switch the Korg's mode (e.g. to Combination) | ❌ Blocked, but the Korg already appears to be in Combination mode |
+| Edit a combination's splits/layers (timbre programs, key zones) | ❌ Blocked (needs SysEx) |
+| App takes over the keys (Local Off, app decides what each key sends) | ✅ Works, but the Korg answers on one channel only, so only one combination sounds at a time |
 
 ## 5. MIDI messages used (reference)
 
@@ -116,6 +134,7 @@ Ways to get there:
 | `tests/hardware/logs/` | Hardware test results |
 | `FINDINGS.md` | This summary |
 | `tests/hardware/midi_mode_check.py` | Listening check: Combination vs Program mode |
+| `tests/hardware/midi_split_probe.py` | Split/layer probe: other channels + Local Off (one step per run) |
 | `start.bat` | **Starts the Combination browser** (local server + Edge) |
 | `web/` | The browser app (Web MIDI): `index.html`, `js/`, `css/`, `data/combis.js` |
 | `tools/gen_combis.py` | Regenerates `web/data/combis.js` from the Voice Name List PDF |

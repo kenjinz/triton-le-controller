@@ -40,7 +40,7 @@ FUNC_CUR_COMBI_DUMP = 0x49
 FUNC_CUR_PROG_DUMP_REQ = 0x10
 FUNC_CUR_PROG_DUMP = 0x40
 MODE_NAMES = {0x00: "Combination", 0x02: "Program", 0x04: "Sequencer",
-              0x06: "Sampling", 0x08: "Global", 0x09: "Disk/Media"}
+              0x06: "Global (confirmed on Le 2026-12-19)"}  # other codes unconfirmed on the Le
 MODE_COMBI = 0x00
 
 

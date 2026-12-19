@@ -1,0 +1,22 @@
+
+----- exclusive check 2026-12-19 18:41:22  out=QUAD-CAPTURE 1  in=QUAD-CAPTURE 0
+RESULT: no answer on any channel. Exclusive is OFF.
+
+----- exclusive check 2026-12-19 18:42:13  out=QUAD-CAPTURE 1  in=QUAD-CAPTURE 0
+Watching on channel 4 (Ctrl+C to stop) ...
+
+----- exclusive check 2026-12-19 18:43:40  out=QUAD-CAPTURE 1  in=QUAD-CAPTURE 0
+RESULT: no answer on any channel. Exclusive is OFF.
+
+----- exclusive check 2026-12-19 18:49:48  out=QUAD-CAPTURE 1  in=QUAD-CAPTURE 0
+Watching on channel 4 (Ctrl+C to stop) ...
+    <- received SysEx: F0 42 33 63 42 06 00 02 00 00 F7
+RESULT: Exclusive is ON. The Korg answered on channel 4; mode byte 0x06 (Sampling).
+
+----- exclusive check 2026-12-19 18:58:28  out=QUAD-CAPTURE 1  in=QUAD-CAPTURE 0
+    <- received SysEx: F0 42 33 63 42 06 00 02 00 00 F7
+RESULT: Exclusive is ON. The Korg answered on channel 4; mode byte 0x06 (Sampling).
+
+----- exclusive check 2026-12-19 18:58:43  out=QUAD-CAPTURE 1  in=QUAD-CAPTURE 0
+    <- received SysEx: F0 42 33 63 42 00 00 02 00 00 F7
+RESULT: Exclusive is ON. The Korg answered on channel 4; mode byte 0x00 (Combination).

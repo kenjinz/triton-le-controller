@@ -1,0 +1,36 @@
+
+----- split probe 2026-12-19 18:21:20  step=baseline  out=QUAD-CAPTURE 1
+
+=== BASELINE: low, middle, high note on the Global channel ===
+  Selecting combination A003 on channel 4
+  Playing in 8 s ...
+  Done. Expect to hear 3 notes (this is the reference).
+
+----- split probe 2026-12-19 18:21:32  step=channels  out=QUAD-CAPTURE 1
+
+=== CHANNELS: low/mid/high notes on channels [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] ===
+  Selecting combination A003 on channel 4
+  Scan starts in 8 s ...
+  Done (22 s). Any sound at all = some channel in [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] answers.
+
+----- split probe 2026-12-19 18:22:34  step=baseline  out=QUAD-CAPTURE 1
+
+=== BASELINE: low, middle, high note on the Global channel ===
+  Selecting combination A003 on channel 4
+  Playing in 8 s ...
+  Done. Expect to hear 3 notes (this is the reference).
+
+----- split probe 2026-12-19 18:22:45  step=channels  out=QUAD-CAPTURE 1
+
+=== CHANNELS: low/mid/high notes on channels [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] ===
+  Selecting combination A003 on channel 4
+  Scan starts in 8 s ...
+  Done (22 s). Any sound at all = some channel in [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] answers.
+
+----- split probe 2026-12-19 18:24:37  step=local  out=QUAD-CAPTURE 1
+
+=== LOCAL: Local Control Off (CC#122 = 0) ===
+  Local Off is sent in 5 s ...
+  Local Off sent. PLAY THE KORG'S KEYS NOW for 15 s.
+  Local On sent again (keys should sound normally now).
+  Notes received from the Korg during the window: 58
