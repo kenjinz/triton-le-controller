@@ -14,7 +14,23 @@ const ERROR_FUNCS = new Set([0x24, 0x26]);
 const BANK_BYTES = 128 * COMBI_SIZE;
 const GLOBAL_BYTES = COMBI_CATEGORY_OFFSET + 16 * 16;
 
-class SyncError extends Error {}
+export class KorgError extends Error {}
+
+// Send one request and wait for its reply function (or a Korg error) on this channel.
+// `accept(body)` can reject a reply of the right function that belongs to another request (e.g. another bank).
+export async function askKorg(midi, channel, request, replyFunc, timeoutMs, what, accept = () => true) {
+  const wait = midi.waitSysex(bytes => {
+    const r = parseKorgReply(bytes, channel);
+    return Boolean(r) && ((r.func === replyFunc && accept(r.body)) || ERROR_FUNCS.has(r.func));
+  }, timeoutMs);
+  if (!(await midi.sendSysex(request))) throw new KorgError(NO_PORT);
+  const bytes = await wait;
+  if (!bytes) throw new KorgError(what ? `No reply for ${what}. Try Read names from Korg again.` : NO_ANSWER);
+  const reply = parseKorgReply(bytes, channel);
+  const error = korgErrorText(reply);
+  if (error) throw new KorgError(what ? `${what}: ${error}.` : `${error}.`);
+  return reply.body;
+}
 
 export async function syncNames(midi, { channel, banks, onProgress = () => {}, onCategories = () => {},
   onBank = () => {}, timeouts = {} }) {
@@ -22,42 +38,26 @@ export async function syncNames(midi, { channel, banks, onProgress = () => {}, o
   const order = BANKS.filter(b => banks.includes(b));
   const synced = [];
 
-  // Send one request and wait for its reply function (or a Korg error) on this channel.
-  // `accept(body)` can reject a reply of the right function that belongs to another request (e.g. another bank).
-  async function ask(request, replyFunc, timeoutMs, what, accept = () => true) {
-    const wait = midi.waitSysex(bytes => {
-      const r = parseKorgReply(bytes, channel);
-      return Boolean(r) && ((r.func === replyFunc && accept(r.body)) || ERROR_FUNCS.has(r.func));
-    }, timeoutMs);
-    if (!(await midi.sendSysex(request))) throw new SyncError(NO_PORT);
-    const bytes = await wait;
-    if (!bytes) throw new SyncError(what ? `No reply for ${what}. Try Read names from Korg again.` : NO_ANSWER);
-    const reply = parseKorgReply(bytes, channel);
-    const error = korgErrorText(reply);
-    if (error) throw new SyncError(what ? `${what}: ${error}.` : `${error}.`);
-    return reply.body;
-  }
-
   try {
     onProgress('Checking the Korg…');
-    await ask(modeRequest(channel), 0x42, limits.mode, null);
-    const global = decode7((await ask(globalDumpRequest(channel), 0x51, limits.global, 'the category names')).slice(1));
+    await askKorg(midi, channel, modeRequest(channel), 0x42, limits.mode, null);
+    const global = decode7((await askKorg(midi, channel, globalDumpRequest(channel), 0x51, limits.global, 'the category names')).slice(1));
     // A dump can end in F7 with bytes lost on the way; never store a short one.
-    if (global.length < GLOBAL_BYTES) throw new SyncError('the category names: incomplete data from the Korg. Try again.');
+    if (global.length < GLOBAL_BYTES) throw new KorgError('the category names: incomplete data from the Korg. Try again.');
     onCategories(parseCombiCategories(global));
     for (const [i, bank] of order.entries()) {
       onProgress(`Reading bank ${bank}… (${i + 1} of ${order.length})`);
       const index = BANKS.indexOf(bank);
-      const body = await ask(combiBankDumpRequest(channel, bank), 0x4D, limits.bank, `bank ${bank}`,
+      const body = await askKorg(midi, channel, combiBankDumpRequest(channel, bank), 0x4D, limits.bank, `bank ${bank}`,
         b => (b[1] & 0x03) === index);          // header: reserved, kind|bank, number
       const data = decode7(body.slice(3));
-      if (data.length < BANK_BYTES) throw new SyncError(`bank ${bank}: incomplete data from the Korg. Try again.`);
+      if (data.length < BANK_BYTES) throw new KorgError(`bank ${bank}: incomplete data from the Korg. Try again.`);
       onBank(bank, parseCombiBank(data), new Date().toISOString());
       synced.push(bank);
     }
     return { synced, error: null };
   } catch (err) {
-    if (!(err instanceof SyncError)) throw err;
+    if (!(err instanceof KorgError)) throw err;
     return { synced, error: err.message };
   }
 }

@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMBI_SIZE, COMBI_CATEGORY_OFFSET, encode7, decode7, modeRequest, globalDumpRequest, combiBankDumpRequest,
-  parseKorgReply, korgErrorText, parseCombiCategories, parseCombiBank } from '../web/js/korg-sysex.js';
+  parseKorgReply, korgErrorText, parseCombiCategories, parseCombiBank, combiDumpRequest, programBankDumpRequest,
+  currentCombiDump, parseTimbres, withTimbre, parseProgramBank } from '../web/js/korg-sysex.js';
+import { fakeCombi, fakeProgramBank } from './helpers/fake-korg.js';
 
 const text16 = s => [...s.padEnd(16, ' ')].map(c => c.charCodeAt(0));
 
@@ -64,4 +66,42 @@ test('parseCombiCategories reads 16 names at byte 584', () => {
   assert.equal(cats.length, 16);
   assert.equal(cats[0], 'Cat 0');
   assert.equal(cats[15], 'Cat 15');
+});
+
+test('single combination request', () => {
+  assert.deepEqual(combiDumpRequest(4, 'B', 5), [0xF0, 0x42, 0x33, 0x63, 0x1D, 0x21, 0x05, 0x00, 0xF7]);
+});
+test('program bank request', () => {
+  assert.deepEqual(programBankDumpRequest(4, 'D'), [0xF0, 0x42, 0x33, 0x63, 0x1C, 0x13, 0x00, 0x00, 0xF7]);
+});
+test('current combination dump round-trips', () => {
+  const rec = fakeCombi('A', 0);
+  const msg = currentCombiDump(4, rec);
+  assert.deepEqual(msg.slice(0, 6), [0xF0, 0x42, 0x33, 0x63, 0x49, 0x00]);
+  assert.equal(msg.at(-1), 0xF7);
+  assert.deepEqual(decode7(msg.slice(6, -1)).slice(0, 352), rec);
+  assert.throws(() => currentCombiDump(4, rec.slice(1)), RangeError);
+});
+test('parseTimbres reads the fake layout', () => {
+  const t = parseTimbres(fakeCombi('A', 0));
+  assert.deepEqual(t[0], { program: 1, bank: 0, channel: 16, status: 0, volume: 100, transpose: 0, top: 59, bottom: 36 });
+  assert.deepEqual(t[1], { program: 2, bank: 1, channel: 16, status: 0, volume: 90, transpose: 12, top: 127, bottom: 60 });
+  assert.equal(t[2].status, 1); assert.equal(t[3].status, 2); assert.equal(t[4].channel, 0);
+});
+test('withTimbre writes only the given fields and keeps the channel bits', () => {
+  const rec = fakeCombi('A', 0);
+  const out = withTimbre(rec, 1, { status: 1, transpose: -12, top: 71 });
+  const t = parseTimbres(out)[0];
+  assert.deepEqual([t.status, t.channel, t.transpose, t.top, t.bottom], [1, 16, -12, 71, 36]);
+  assert.notEqual(out, rec); assert.equal(parseTimbres(rec)[0].status, 0);
+});
+test('program bank names', () => {
+  const names = parseProgramBank(fakeProgramBank('C'));
+  assert.equal(names.length, 128); assert.equal(names[73], 'C073 Prog');
+});
+test('no builder can produce a write or memory dump', () => {
+  const built = [modeRequest(4), globalDumpRequest(4), combiBankDumpRequest(4, 'A'), combiDumpRequest(4, 'A', 0),
+    programBankDumpRequest(4, 'A'), currentCombiDump(4, fakeCombi('A', 0))];
+  const funcs = new Set(built.map(m => m[4]));
+  for (const bad of [0x11, 0x1A, 0x4C, 0x4D, 0x50]) assert.ok(!funcs.has(bad), bad.toString(16));
 });
