@@ -170,6 +170,24 @@
     check('without SysEx permission: Start disabled and explained', spare.querySelector('.sync-start').disabled
       && spare.querySelector('.sync-progress').textContent.includes('Site permissions'), spare.querySelector('.sync-progress').textContent);
 
+    // Import keeps this PC's sound names (read from the Korg, not in the file) and tells the other panels about layers
+    let layersChanged = 0;
+    const programs = { A: { names: Array.from({ length: 128 }, (_, i) => `P${i}`), readAt: '2026-12-19T10:00:00.000Z' } };
+    let importData = { ...JSON.parse(localStorage.getItem('tritonle.v1')), programs };
+    const importer = document.createElement('div');
+    mountCombiPanel(importer, { combis: COMBIS, getData: () => importData, setData: d => { importData = d; },
+      selection: { subscribe() {} }, midi: null, sysex: false, onLayersChanged: () => { layersChanged++; } });
+    importer.hidden = true;
+    const file = new DataTransfer();
+    file.items.add(new File([JSON.stringify({ layers: { A009: { base: fakeCombi('A', 9), overrides: {}, use: 'mine' } } })],
+      'mine.json', { type: 'application/json' }));
+    const fileInput = importer.querySelector('input[type=file]');
+    fileInput.files = file.files; fileInput.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 100 && !importer.querySelector('.message').textContent; i++) await wait(20);   // the file is read async
+    check('import keeps the sound names and refreshes the ✎ marks elsewhere', importData.layers?.A009?.use === 'mine'
+      && importData.programs?.A?.names?.[5] === 'P5' && layersChanged === 1,
+      `${Object.keys(importData.layers ?? {})} ${Boolean(importData.programs?.A)} ${layersChanged} ${importer.querySelector(".message").textContent}`);
+
     // Enter on header / toolbar buttons must press that button, not select a combination
     SENT.length = 0;
     $('#panic').focus(); key('Enter'); await wait();
@@ -246,6 +264,14 @@
     check('browser LCD follows the song selection', lcd().startsWith('B008 ') && !$('.lcd').classList.contains('empty'), lcd());
     SENT.length = 0; key(' ', {}, document.body); await wait(300); MIDI_IN([0xC3, 9]); await wait();
     check('song keys and footswitch do nothing on the Combinations tab', SENT.length === 0, JSON.stringify(SENT));
+
+    // ✎ on a Songs step whose Combination plays my version (A005)
+    $('#tab-songs').click(); await wait();
+    stepsInput.value = 'A05 A04'; stepsInput.dispatchEvent(new Event('input')); stepsInput.blur(); await wait();
+    const stepMark = i => !!document.querySelectorAll('#songs-root .step')[i]?.querySelector('.mine-mark');
+    check('Songs step A005 (my version) shows ✎, A004 does not', stepMark(0) && !stepMark(1),
+      S('.steps')?.textContent ?? document.querySelector('#songs-root').textContent.slice(0, 200));
+    $('#tab-combis').click(); await wait();
 
     $('#channel-select').value = '1'; $('#channel-select').dispatchEvent(new Event('change'));
     SENT.length = 0; $('#panic').click(); await wait();

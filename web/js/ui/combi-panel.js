@@ -31,7 +31,8 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function mountCombiPanel(root, { combis, getData, setData, selection, midi = null, sysex = false }) {
+export function mountCombiPanel(root, { combis, getData, setData, selection, midi = null, sysex = false,
+  onLayersChanged = () => {} }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const state = {
     bank: parseCombiId(getData().lastSelected)?.bank ?? 'A',
@@ -352,11 +353,13 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     if (!file) return;
     try {
       const imported = importData(await file.text());
-      // Keep this PC's MIDI port/channel; take names, favourites and last selection from the file.
+      // Keep this PC's MIDI port/channel and what was read from the Korg (names, sound names); take renames,
+      // favourites, songs, layers and last selection from the file.
       const current = getData();
-      setData({ ...imported, port: current.port, channel: current.channel, korg: current.korg });
+      setData({ ...imported, port: current.port, channel: current.channel, korg: current.korg, programs: current.programs });
       showMessage(`Names imported from ${file.name}.`);
       render();
+      onLayersChanged();   // the file's layers change the ✎ marks in the other panels
     } catch (err) {
       showMessage(`${err.message} Your current names are unchanged.`, true);
     }

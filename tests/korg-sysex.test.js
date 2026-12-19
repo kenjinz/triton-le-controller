@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { COMBI_SIZE, COMBI_CATEGORY_OFFSET, encode7, decode7, modeRequest, globalDumpRequest, combiBankDumpRequest,
   parseKorgReply, korgErrorText, parseCombiCategories, parseCombiBank, combiDumpRequest, programBankDumpRequest,
   currentCombiDump, parseTimbres, withTimbre, parseProgramBank } from '../web/js/korg-sysex.js';
+import * as sysex from '../web/js/korg-sysex.js';
 import { fakeCombi, fakeProgramBank } from './helpers/fake-korg.js';
 
 const text16 = s => [...s.padEnd(16, ' ')].map(c => c.charCodeAt(0));
@@ -99,9 +100,25 @@ test('program bank names', () => {
   const names = parseProgramBank(fakeProgramBank('C'));
   assert.equal(names.length, 128); assert.equal(names[73], 'C073 Prog');
 });
+// Every exported builder (name ending in Request or Dump) with sample arguments; a new builder fails here until it
+// is given some, so it is checked too.
+const SAMPLE_ARGS = {
+  modeRequest: [[4], [1], [16]],
+  globalDumpRequest: [[4]],
+  combiBankDumpRequest: ['A', 'B', 'C'].map(b => [4, b]),
+  combiDumpRequest: ['A', 'B', 'C'].flatMap(b => [[4, b, 0], [4, b, 127]]),
+  programBankDumpRequest: ['A', 'B', 'C', 'D'].map(b => [4, b]),
+  currentCombiDump: [[4, fakeCombi('A', 0)], [1, fakeCombi('C', 127)]],
+};
 test('no builder can produce a write or memory dump', () => {
-  const built = [modeRequest(4), globalDumpRequest(4), combiBankDumpRequest(4, 'A'), combiDumpRequest(4, 'A', 0),
-    programBankDumpRequest(4, 'A'), currentCombiDump(4, fakeCombi('A', 0))];
-  const funcs = new Set(built.map(m => m[4]));
-  for (const bad of [0x11, 0x1A, 0x4C, 0x4D, 0x50]) assert.ok(!funcs.has(bad), bad.toString(16));
+  const builders = Object.entries(sysex).filter(([name, fn]) => typeof fn === 'function' && /(Request|Dump)$/.test(name));
+  assert.ok(builders.length >= 6, builders.map(([n]) => n).join());
+  for (const [name, fn] of builders) {
+    assert.ok(SAMPLE_ARGS[name], `${name}: add sample arguments to SAMPLE_ARGS`);
+    for (const args of SAMPLE_ARGS[name]) {
+      const msg = fn(...args);
+      assert.equal(msg[0], 0xF0, name);
+      assert.ok(![0x11, 0x1A, 0x4C, 0x4D, 0x50].includes(msg[4]), `${name} builds function ${msg[4].toString(16)}`);
+    }
+  }
 });
