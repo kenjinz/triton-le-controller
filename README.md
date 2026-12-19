@@ -90,4 +90,8 @@ tests/hardware/   manual hardware checks and their logs
 docs/superpowers/  design spec and build plan
 ```
 
+## License
+
+[MIT](LICENSE). The factory Combination names in `web/data/combis.js` come from KORG's published Voice Name List.
+
 TRITON and KORG are trademarks of KORG Inc. This is an independent project, not affiliated with KORG.
