@@ -2,6 +2,10 @@
 
 _Date: 2026-12-19 · Status: approved (approach A, with the owner's changes: Sync names with bank choice; factory names only as placeholder)_
 
+> **Update 2026-12-19:** after trying it, the owner renamed the button to **"Read names from Korg"** ("Sync" did not say
+> which way the names go). Bar title "Read names from Korg → app:" with the line "Nothing on the Korg is changed.";
+> progress/result copy says "Reading"/"Read" instead of "Syncing"/"Synced".
+
 ## Intent and why
 
 The Combinations tab shows Korg's **factory** names (`web/data/combis.js`). A backup made on 2026-12-19 showed that only

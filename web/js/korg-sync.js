@@ -31,7 +31,7 @@ export async function syncNames(midi, { channel, banks, onProgress = () => {}, o
     }, timeoutMs);
     if (!(await midi.sendSysex(request))) throw new SyncError(NO_PORT);
     const bytes = await wait;
-    if (!bytes) throw new SyncError(what ? `No reply for ${what}. Try Sync names again.` : NO_ANSWER);
+    if (!bytes) throw new SyncError(what ? `No reply for ${what}. Try Read names from Korg again.` : NO_ANSWER);
     const reply = parseKorgReply(bytes, channel);
     const error = korgErrorText(reply);
     if (error) throw new SyncError(what ? `${what}: ${error}.` : `${error}.`);
@@ -46,7 +46,7 @@ export async function syncNames(midi, { channel, banks, onProgress = () => {}, o
     if (global.length < GLOBAL_BYTES) throw new SyncError('the category names: incomplete data from the Korg. Try again.');
     onCategories(parseCombiCategories(global));
     for (const [i, bank] of order.entries()) {
-      onProgress(`Syncing bank ${bank}… (${i + 1} of ${order.length})`);
+      onProgress(`Reading bank ${bank}… (${i + 1} of ${order.length})`);
       const index = BANKS.indexOf(bank);
       const body = await ask(combiBankDumpRequest(channel, bank), 0x4D, limits.bank, `bank ${bank}`,
         b => (b[1] & 0x03) === index);          // header: reserved, kind|bank, number

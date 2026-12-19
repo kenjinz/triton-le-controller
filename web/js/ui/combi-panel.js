@@ -17,7 +17,7 @@ function shortTime(iso) {
 const SECONDS_PER_BANK = 20;
 const estimate = banks => (banks * SECONDS_PER_BANK >= 60 ? `~${Math.round(banks * SECONDS_PER_BANK / 60)} min`
   : `~${banks * SECONDS_PER_BANK} s`);
-const NO_SYSEX = 'Syncing needs full MIDI control (SysEx). Click the icon left of the address bar → Site permissions → '
+const NO_SYSEX = 'Reading names needs full MIDI control (SysEx). Click the icon left of the address bar → Site permissions → '
   + 'allow "MIDI devices" (full control), then reload the page.';
 
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
   const search = el('input', {
     type: 'search', className: 'search', placeholder: 'Search name or category  ( / )', 'aria-label': 'Search combinations',
   });
-  const syncOpenBtn = el('button', { type: 'button', className: 'quiet sync-open', title: 'Read the combination names from the Korg' }, 'Sync names');
+  const syncOpenBtn = el('button', { type: 'button', className: 'quiet sync-open', title: 'Read the combination names from the Korg into the app. Nothing on the Korg is changed.' }, 'Read names from Korg');
   const exportBtn = el('button', { type: 'button', className: 'quiet' }, 'Export names');
   const importBtn = el('button', { type: 'button', className: 'quiet' }, 'Import names');
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -74,12 +74,12 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
   const syncCancel = el('button', { type: 'button', className: 'quiet sync-cancel' }, 'Cancel');
   const syncBanks = el('p', { className: 'sync-banks' });
   const syncProgress = el('p', { className: 'sync-progress', role: 'status' });
-  const syncBar = el('section', { className: 'sync-bar', hidden: true, 'aria-label': 'Sync names from Korg' },
+  const syncBar = el('section', { className: 'sync-bar', hidden: true, 'aria-label': 'Read names from Korg' },
     el('div', { className: 'sync-row' },
-      el('span', { className: 'sync-title' }, 'Sync names from Korg:'),
+      el('span', { className: 'sync-title' }, 'Read names from Korg → app:'),
       ...bankBoxes.map((box, i) => el('label', { className: 'sync-choice' }, box, ` Bank ${BANKS[i]}`)),
       syncEstimate, syncStart, syncCancel),
-    syncBanks, syncProgress);
+    el('p', { className: 'sync-note' }, 'Nothing on the Korg is changed.'), syncBanks, syncProgress);
   const korgStatus = el('p', { className: 'korg-status' });
   const summary = el('p', { className: 'summary' });
   const grid = el('div', { className: 'grid', role: 'list' });
@@ -162,12 +162,12 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     const banks = getData().korg.banks;
     const synced = BANKS.filter(b => banks[b]);
     if (!synced.length) {
-      korgStatus.textContent = 'Factory names – press Sync names';
+      korgStatus.textContent = 'Showing factory names, not your Korg’s – press Read names from Korg';
     } else {
       const latest = synced.map(b => banks[b].syncedAt).sort().at(-1);
-      korgStatus.textContent = `Korg names: ${synced.join(', ')} · synced ${shortTime(latest)}`;
+      korgStatus.textContent = `Names from your Korg: ${synced.join(', ')} · read ${shortTime(latest)}`;
     }
-    syncBanks.textContent = BANKS.map(b => `${b}: ${banks[b] ? `synced ${shortTime(banks[b].syncedAt)}` : 'never'}`).join(' · ');
+    syncBanks.textContent = BANKS.map(b => `${b}: ${banks[b] ? `read ${shortTime(banks[b].syncedAt)}` : 'never'}`).join(' · ');
     renderSyncControls();
   }
 
@@ -209,10 +209,10 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
       : { synced: [], error: 'No MIDI connection: check the port shown at the top.' };
     state.syncing = false;
     if (result.error) {
-      const done = result.synced.length ? ` Synced before the problem: bank ${result.synced.join(', ')}.` : '';
+      const done = result.synced.length ? ` Read before the problem: bank ${result.synced.join(', ')}.` : '';
       showSyncText(`${result.error}${done}`, true);
     } else {
-      showSyncText(`Synced banks ${result.synced.join(', ')} (${count} names).`);
+      showSyncText(`Read banks ${result.synced.join(', ')} (${count} names).`);
     }
     syncCancel.textContent = 'Close';
     refreshAfterSync();

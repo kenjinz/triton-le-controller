@@ -27,7 +27,7 @@ test('syncs the chosen banks in Korg order', async () => {
   assert.equal(r.banks.C.combis[127].name, 'C127 Test');
   assert.ok(!Number.isNaN(Date.parse(r.banks.A.syncedAt)));
   assert.equal(r.categories[15], 'Cat 15');
-  assert.deepEqual(r.progress, ['Checking the Korg…', 'Syncing bank A… (1 of 2)', 'Syncing bank C… (2 of 2)']);
+  assert.deepEqual(r.progress, ['Checking the Korg…', 'Reading bank A… (1 of 2)', 'Reading bank C… (2 of 2)']);
 });
 
 test('no answer: clear message, nothing stored, only the check sent', async () => {

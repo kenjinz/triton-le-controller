@@ -7,7 +7,7 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 
 ## What it does
 
-- Lists banks A–C with the name and category of every Combination. **Sync names** reads the real names from the
+- Lists banks A–C with the name and category of every Combination. **Read names from Korg** reads the real names from the
   keyboard (see below); until a bank is synced, Korg's factory names are shown as placeholders.
 - Click a name (or use the arrow keys and Enter) to select it on the keyboard instantly.
 - Search by name or category, star favourites, and rename entries that a previous owner changed.
@@ -48,7 +48,7 @@ while the Songs tab is open.
 - Windows with **Microsoft Edge** or Google Chrome (Web MIDI).
 - Python 3 (only to run the tiny local web server and the optional test scripts).
 - The keyboard must be in **Combination mode**.
-- For **Sync names**: Global "Enable Exclusive" ON on the keyboard.
+- For **Read names from Korg**: Global "Enable Exclusive" ON on the keyboard.
 
 ## Run it
 
@@ -76,9 +76,9 @@ Selecting a Combination sends three standard MIDI messages on the Global channel
 Reading names or switching modes needs Korg SysEx, which only works when **Global → MIDI → Enable Exclusive** is on.
 See [FINDINGS.md](FINDINGS.md) for everything that was tested on the hardware.
 
-## Sync names from the keyboard
+## Read names from the keyboard
 
-**Sync names** (Combinations tab) opens a bar where you tick the banks to read (A, B, C; the bar shows when each was
+**Read names from Korg** (Combinations tab) opens a bar where you tick the banks to read (A, B, C; the bar shows when each was
 last synced) and press **Start**. It takes about 20 s per bank. The names and categories are stored in the browser and
 used everywhere in the app; a rename made in the app still wins. Only dump *requests* are sent, nothing on the
 keyboard changes.

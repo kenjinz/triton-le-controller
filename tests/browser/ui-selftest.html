@@ -87,13 +87,16 @@
     $('.fav-toggle').click();
 
     // ---------------------------------------------------------------- Sync names from the Korg
-    check('before sync: factory names status line', $('.korg-status').textContent === 'Factory names – press Sync names', $('.korg-status').textContent);
+    check('before sync: factory names status line', $('.korg-status').textContent === 'Showing factory names, not your Korg’s – press Read names from Korg', $('.korg-status').textContent);
     check('sync bar hidden until asked', $('.sync-bar').hidden);
+    check('button says which way', $('.sync-open').textContent === 'Read names from Korg', $('.sync-open').textContent);
     $('.sync-open').click(); await wait();
     const bankBoxes = () => [...document.querySelectorAll('.sync-bank')];
     check('sync bar lists banks A, B, C, all ticked', !$('.sync-bar').hidden
       && bankBoxes().map(b => b.dataset.bank + b.checked).join() === 'Atrue,Btrue,Ctrue');
-    check('sync bar says when each bank was synced', $('.sync-banks').textContent.includes('A: never'), $('.sync-banks').textContent);
+    check('bar says the direction and that the Korg is not changed', $('.sync-title').textContent === 'Read names from Korg → app:'
+      && $('.sync-bar').textContent.includes('Nothing on the Korg is changed.'), $('.sync-bar').textContent);
+    check('sync bar says when each bank was read', $('.sync-banks').textContent.includes('A: never'), $('.sync-banks').textContent);
     check('estimate for three banks', $('.sync-estimate').textContent === '~1 min', $('.sync-estimate').textContent);
     bankBoxes()[1].click(); bankBoxes()[2].click(); await wait();
     check('estimate for one bank', $('.sync-estimate').textContent === '~20 s', $('.sync-estimate').textContent);
@@ -103,7 +106,7 @@
     SENT.length = 0; $('.sync-start').click(); await wait(400);
     check('sync sends check, categories and bank A only', SENT.includes('f0 42 33 63 12 f7') && SENT.includes('f0 42 33 63 0e 00 f7')
       && SENT.includes('f0 42 33 63 1d 10 00 00 f7') && !SENT.some(m => m.startsWith('f0 42 33 63 1d 11')), JSON.stringify(SENT));
-    check('success message', $('.sync-progress').textContent === 'Synced banks A (128 names).', $('.sync-progress').textContent);
+    check('success message', $('.sync-progress').textContent === 'Read banks A (128 names).', $('.sync-progress').textContent);
     $('.bank[data-bank="A"]').click(); await wait();
     const cellText = id => $(`.pick[data-id="${id}"] .name`).textContent;
     check('A005 shows the Korg name and category', cellText('A005') === 'A005 Test'
@@ -112,8 +115,8 @@
       && $('.pick[data-id="A003"]').parentElement.querySelector('.factory')?.textContent === '(A003 Test)');
     $('.pick[data-id="A003"]').click(); await wait();
     check('LCD meta shows the Korg name under a rename', $('.lcd-meta').textContent.includes('Korg name: A003 Test'), $('.lcd-meta').textContent);
-    check('status line names the synced bank', $('.korg-status').textContent.startsWith('Korg names: A · synced '), $('.korg-status').textContent);
-    check('per-bank line updated', /A: synced \d+ \w{3} \d\d:\d\d/.test($('.sync-banks').textContent), $('.sync-banks').textContent);
+    check('status line names the synced bank', $('.korg-status').textContent.startsWith('Names from your Korg: A · read '), $('.korg-status').textContent);
+    check('per-bank line updated', /A: read \d+ \w{3} \d\d:\d\d/.test($('.sync-banks').textContent), $('.sync-banks').textContent);
     check('Korg names saved', JSON.parse(localStorage.getItem('tritonle.v1')).korg.banks.A.combis.length === 128);
     $('.bank[data-bank="B"]').click(); await wait();
     check('bank B (not synced) keeps factory names', cellText('B000') === factory('B000').name, cellText('B000'));
@@ -130,7 +133,7 @@
     $('input.rename').value = 'Half typed';
     await wait(400);
     check('a bank arriving during a rename keeps the typed text', $('input.rename')?.value === 'Half typed'
-      && $('.sync-progress').textContent.startsWith('Synced banks A'), ($('input.rename')?.value ?? 'no box') + ' / ' + $('.sync-progress').textContent);
+      && $('.sync-progress').textContent.startsWith('Read banks A'), ($('input.rename')?.value ?? 'no box') + ' / ' + $('.sync-progress').textContent);
     key('Escape', {}, $('input.rename')); await wait();
     $('.sync-cancel').click(); await wait();
     check('Close hides the sync bar', $('.sync-bar').hidden);
