@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STORAGE_KEY, SCHEMA_VERSION, defaultData, loadData, saveData, setRename, toggleFavourite,
-  exportData, importData, setKorgCategories, setKorgBank } from '../web/js/store.js';
+  exportData, importData, setKorgCategories, setKorgBank, setLayer, discardLayer, setProgramBank } from '../web/js/store.js';
+import { fakeCombi } from './helpers/fake-korg.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 
 test('defaults', () => {
-  assert.equal(SCHEMA_VERSION, 2);
+  assert.equal(SCHEMA_VERSION, 3);
   assert.deepEqual(defaultData(), {
-    version: 2, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
+    version: 3, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
-    korg: { categories: [], banks: {} },
+    korg: { categories: [], banks: {} }, layers: {}, programs: {},
   });
   assert.deepEqual(loadData(mem()), defaultData());
 });
@@ -145,4 +146,75 @@ test('export leaves out Korg names; import gives empty korg', () => {
   const text = exportData(d);
   assert.equal('korg' in JSON.parse(text), false);
   assert.deepEqual(importData(text).korg, { categories: [], banks: {} });
+});
+
+const entry = () => ({ base: [...fakeCombi('A', 5)], overrides: { t1: { program: 3, bank: 1, volume: 90 }, t8: { transpose: -12 } }, use: 'mine' });
+const names = prefix => Array.from({ length: 128 }, (_, i) => `${prefix}${i}`);
+
+test('layer entry round trips; setLayer/discardLayer are pure', () => {
+  const d0 = defaultData();
+  const d1 = setLayer(d0, 'A005', entry());
+  assert.deepEqual(d0.layers, {});
+  const s = mem(); saveData(s, d1);
+  assert.deepEqual(loadData(s).layers, { A005: entry() });
+  const d2 = discardLayer(d1, 'A005');
+  assert.deepEqual(d2.layers, {});
+  assert.deepEqual(d1.layers, { A005: entry() });
+});
+
+test('invalid layer entries are dropped on load', () => {
+  const bad = (patch) => ({ ...entry(), ...patch });
+  const s = mem();
+  s.setItem(STORAGE_KEY, JSON.stringify({ layers: {
+    A001: entry(),
+    A002: bad({ base: entry().base.slice(1) }),
+    A003: bad({ base: entry().base.map((b, i) => (i === 7 ? 256 : b)) }),
+    A004: bad({ base: entry().base.map((b, i) => (i === 7 ? 1.5 : b)) }),
+    A006: bad({ use: 'both' }),
+    D000: entry(), Z9: entry(), A007: 'junk',
+  } }));
+  assert.deepEqual(Object.keys(loadData(s).layers), ['A001']);
+});
+
+test('junk inside overrides is dropped field by field', () => {
+  const s = mem();
+  s.setItem(STORAGE_KEY, JSON.stringify({ layers: { A001: { ...entry(), overrides: {
+    t1: { program: 3, bank: 'x', volume: 1.5, status: 2, bogus: 4, top: 96, bottom: 36 },
+    t9: { program: 1 }, t2: 'junk', t3: { bogus: 1 }, t4: {}, t5: { transpose: -24 },
+  } } } }));
+  assert.deepEqual(loadData(s).layers.A001.overrides,
+    { t1: { program: 3, status: 2, top: 96, bottom: 36 }, t5: { transpose: -24 } });
+});
+
+test('program names are kept only whole with a readable date', () => {
+  const AT = '2026-12-19T20:00:00.000Z';
+  let d = setProgramBank(defaultData(), 'B', names('P'), AT);
+  const s = mem(); saveData(s, d);
+  assert.deepEqual(loadData(s).programs, { B: { readAt: AT, names: names('P') } });
+  s.setItem(STORAGE_KEY, JSON.stringify({ programs: {
+    A: { readAt: AT, names: names('A').slice(1) }, B: { readAt: 'nope', names: names('B') },
+    C: { readAt: AT, names: names('C').map((n, i) => (i === 3 ? 7 : n)) }, D: { readAt: AT, names: names('D') },
+    E: { readAt: AT, names: names('E') },
+  } }));
+  assert.deepEqual(Object.keys(loadData(s).programs), ['D']);
+});
+
+test('view layers survives load; v2 data loads with empty layers and programs', () => {
+  const s = mem();
+  s.setItem(STORAGE_KEY, JSON.stringify({ view: 'layers' }));
+  assert.equal(loadData(s).view, 'layers');
+  s.setItem(STORAGE_KEY, JSON.stringify({ version: 2, renames: { A001: 'x' } }));
+  const d = loadData(s);
+  assert.deepEqual(d.layers, {});
+  assert.deepEqual(d.programs, {});
+});
+
+test('export keeps layers but not programs; a layers-only file imports', () => {
+  let d = setLayer(defaultData(), 'A005', entry());
+  d = setProgramBank(d, 'A', names('P'), '2026-12-19T20:00:00.000Z');
+  const parsed = JSON.parse(exportData(d));
+  assert.equal('programs' in parsed, false);
+  assert.deepEqual(parsed.layers, { A005: entry() });
+  assert.deepEqual(importData(exportData(d)).layers, { A005: entry() });
+  assert.deepEqual(importData(JSON.stringify({ layers: { A005: entry() } })).layers, { A005: entry() });
 });

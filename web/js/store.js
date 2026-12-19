@@ -6,13 +6,13 @@ import { BANKS, parseCombiId } from './korg.js';
 import { normalizeBinding } from './footswitch.js';
 
 export const STORAGE_KEY = 'tritonle.v1';
-export const SCHEMA_VERSION = 2;   // 2: added `korg` (names synced from the Korg); v1 data loads unchanged
+export const SCHEMA_VERSION = 3;   // 2: added `korg`; 3: added `layers` (my versions) and `programs`; older data loads unchanged
 
 export function defaultData() {
   return {
     version: SCHEMA_VERSION, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
-    korg: { categories: [], banks: {} },
+    korg: { categories: [], banks: {} }, layers: {}, programs: {},
   };
 }
 
@@ -65,6 +65,50 @@ function normalizeKorg(raw) {
   return korg;
 }
 
+const PROGRAM_BANKS = ['A', 'B', 'C', 'D'];
+const OVERRIDE_FIELDS = ['program', 'bank', 'status', 'volume', 'transpose', 'top', 'bottom'];
+const isByte = v => Number.isInteger(v) && v >= 0 && v <= 255;
+
+function normalizeOverrides(raw) {
+  const out = {};
+  if (!isObject(raw)) return out;
+  for (let t = 1; t <= 8; t++) {
+    const o = raw['t' + t];
+    if (!isObject(o)) continue;
+    const kept = {};
+    for (const f of OVERRIDE_FIELDS) if (Number.isInteger(o[f])) kept[f] = o[f];
+    if (Object.keys(kept).length) out['t' + t] = kept;
+  }
+  return out;
+}
+
+// An entry is kept only whole: 352 bytes of base and a known `use`; junk inside overrides is dropped per field.
+function normalizeLayers(raw) {
+  const layers = {};
+  if (!isObject(raw)) return layers;
+  for (const [id, e] of Object.entries(raw)) {
+    if (!parseCombiId(id) || !isObject(e)) continue;
+    if (!Array.isArray(e.base) || e.base.length !== 352 || !e.base.every(isByte)) continue;
+    if (e.use !== 'mine' && e.use !== 'original') continue;
+    layers[id] = { base: [...e.base], overrides: normalizeOverrides(e.overrides), use: e.use };
+  }
+  return layers;
+}
+
+// A bank is kept only whole: 128 names and a readable read time.
+function normalizePrograms(raw) {
+  const programs = {};
+  if (!isObject(raw)) return programs;
+  for (const bank of PROGRAM_BANKS) {
+    const b = raw[bank];
+    if (isObject(b) && typeof b.readAt === 'string' && !Number.isNaN(Date.parse(b.readAt))
+      && Array.isArray(b.names) && b.names.length === 128 && b.names.every(n => typeof n === 'string')) {
+      programs[bank] = { readAt: b.readAt, names: [...b.names] };
+    }
+  }
+  return programs;
+}
+
 // Turn any parsed object into valid Data: unknown/invalid entries are dropped, missing fields defaulted.
 function normalize(raw) {
   const d = defaultData();
@@ -84,8 +128,10 @@ function normalize(raw) {
   if (isObject(raw.footswitch)) {
     d.footswitch = { next: normalizeBinding(raw.footswitch.next), prev: normalizeBinding(raw.footswitch.prev) };
   }
-  if (raw.view === 'songs') d.view = 'songs';
+  if (raw.view === 'songs' || raw.view === 'layers') d.view = raw.view;
   d.korg = normalizeKorg(raw.korg);
+  d.layers = normalizeLayers(raw.layers);
+  d.programs = normalizePrograms(raw.programs);
   return d;
 }
 
@@ -125,9 +171,23 @@ export function setKorgBank(data, bank, combis, syncedAt) {
   return { ...data, korg: { ...data.korg, banks: { ...data.korg.banks, [bank]: { syncedAt, combis: [...combis] } } } };
 }
 
-// Korg names are left out: they can always be synced again from the Korg.
+export function setLayer(data, id, entry) {
+  return { ...data, layers: { ...data.layers, [id]: entry } };
+}
+
+export function discardLayer(data, id) {
+  const layers = { ...data.layers };
+  delete layers[id];
+  return { ...data, layers };
+}
+
+export function setProgramBank(data, bank, names, readAt) {
+  return { ...data, programs: { ...data.programs, [bank]: { readAt, names: [...names] } } };
+}
+
+// Korg and program names are left out: they can always be read again from the Korg. Layers are the owner's work.
 export function exportData(data) {
-  const { korg, ...rest } = data;
+  const { korg, programs, ...rest } = data;
   return JSON.stringify(rest, null, 2);
 }
 
@@ -138,7 +198,7 @@ export function importData(text) {
   } catch {
     throw new Error('Import failed: the file is not valid JSON.');
   }
-  if (!isObject(raw) || (!isObject(raw.renames) && !Array.isArray(raw.favourites) && !Array.isArray(raw.songs))) {
+  if (!isObject(raw) || (!isObject(raw.renames) && !Array.isArray(raw.favourites) && !Array.isArray(raw.songs) && !isObject(raw.layers))) {
     throw new Error('Import failed: this is not a TRITON Le names file (no renames, favourites or songs).');
   }
   return normalize(raw);
