@@ -179,11 +179,11 @@ test('invalid layer entries are dropped on load', () => {
 test('junk inside overrides is dropped field by field', () => {
   const s = mem();
   s.setItem(STORAGE_KEY, JSON.stringify({ layers: { A001: { ...entry(), overrides: {
-    t1: { program: 3, bank: 'x', volume: 1.5, status: 2, bogus: 4, top: 96, bottom: 36 },
+    t1: { program: 3, bank: 'x', volume: 1.5, status: 1, bogus: 4, top: 96, bottom: 36 },
     t9: { program: 1 }, t2: 'junk', t3: { bogus: 1 }, t4: {}, t5: { transpose: -24 },
   } } } }));
   assert.deepEqual(loadData(s).layers.A001.overrides,
-    { t1: { program: 3, status: 2, top: 96, bottom: 36 }, t5: { transpose: -24 } });
+    { t1: { program: 3, status: 1, top: 96, bottom: 36 }, t5: { transpose: -24 } });
 });
 
 test('program names are kept only whole with a readable date', () => {
@@ -217,4 +217,25 @@ test('export keeps layers but not programs; a layers-only file imports', () => {
   assert.deepEqual(parsed.layers, { A005: entry() });
   assert.deepEqual(importData(exportData(d)).layers, { A005: entry() });
   assert.deepEqual(importData(JSON.stringify({ layers: { A005: entry() } })).layers, { A005: entry() });
+});
+
+test('out-of-range override values are dropped, in-range neighbours kept', () => {
+  const s = mem();
+  const load = overrides => {
+    s.setItem(STORAGE_KEY, JSON.stringify({ layers: { A001: { ...entry(), overrides } } }));
+    return loadData(s).layers.A001.overrides;
+  };
+  assert.deepEqual(load({ t1: { program: -5, bank: 99, status: 2, volume: 1e9, transpose: 25, top: 300, bottom: -1 } }), {});
+  assert.deepEqual(load({ t1: { program: 128, bank: 4, status: -1, volume: 128, transpose: -25, top: 128, bottom: 128, ok: 1 },
+    t2: { program: 127, bank: 3, status: 1, volume: 127, transpose: -24, top: 127, bottom: 0 } }),
+  { t2: { program: 127, bank: 3, status: 1, volume: 127, transpose: -24, top: 127, bottom: 0 } });
+  assert.deepEqual(load({ t1: { program: 128, volume: 64 } }), { t1: { volume: 64 } });
+});
+
+test('non-object overrides load as empty', () => {
+  const s = mem();
+  for (const overrides of [[], 'x', 5, null]) {
+    s.setItem(STORAGE_KEY, JSON.stringify({ layers: { A001: { ...entry(), overrides } } }));
+    assert.deepEqual(loadData(s).layers.A001.overrides, {});
+  }
 });

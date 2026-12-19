@@ -66,7 +66,9 @@ function normalizeKorg(raw) {
 }
 
 const PROGRAM_BANKS = ['A', 'B', 'C', 'D'];
-const OVERRIDE_FIELDS = ['program', 'bank', 'status', 'volume', 'transpose', 'top', 'bottom'];
+// Allowed range per field; status is only INT (0) / Off (1) since those are the editable ones.
+const OVERRIDE_RANGES = { program: [0, 127], bank: [0, 3], status: [0, 1], volume: [0, 127], transpose: [-24, 24],
+  top: [0, 127], bottom: [0, 127] };
 const isByte = v => Number.isInteger(v) && v >= 0 && v <= 255;
 
 function normalizeOverrides(raw) {
@@ -76,7 +78,9 @@ function normalizeOverrides(raw) {
     const o = raw['t' + t];
     if (!isObject(o)) continue;
     const kept = {};
-    for (const f of OVERRIDE_FIELDS) if (Number.isInteger(o[f])) kept[f] = o[f];
+    for (const [f, [lo, hi]] of Object.entries(OVERRIDE_RANGES)) {
+      if (Number.isInteger(o[f]) && o[f] >= lo && o[f] <= hi) kept[f] = o[f];
+    }
     if (Object.keys(kept).length) out['t' + t] = kept;
   }
   return out;
@@ -199,7 +203,7 @@ export function importData(text) {
     throw new Error('Import failed: the file is not valid JSON.');
   }
   if (!isObject(raw) || (!isObject(raw.renames) && !Array.isArray(raw.favourites) && !Array.isArray(raw.songs) && !isObject(raw.layers))) {
-    throw new Error('Import failed: this is not a TRITON Le names file (no renames, favourites or songs).');
+    throw new Error('Import failed: this is not a TRITON Le names file (no renames, favourites, songs or layers).');
   }
   return normalize(raw);
 }
