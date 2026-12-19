@@ -88,7 +88,7 @@ the Exclusive filter being off.
 | Show combination names | ⚠️ Only from Korg's **published factory combination list** (wrong for any combination a previous owner overwrote) |
 | Read names / data from the Korg | ❌ Blocked while Enable Exclusive is off |
 | Switch the Korg's mode (e.g. to Combination) | ❌ Blocked, but the Korg already appears to be in Combination mode |
-| Edit a combination's splits/layers (timbre programs, key zones) | ❌ Blocked (needs SysEx) |
+| Edit a combination's splits/layers (timbre programs, key zones) | ✅ Live, without writing memory (2026-12-19): Current Combination Dump `49` accepted (reply `23`), heard immediately; reselecting the combination restores the stored version. See `tests/hardware/midi_live_edit_probe.py` |
 | App takes over the keys (Local Off, app decides what each key sends) | ✅ Works, but the Korg answers on one channel only, so only one combination sounds at a time |
 
 ## 5. MIDI messages used (reference)
@@ -146,6 +146,7 @@ Ways to get there:
 | `FINDINGS.md` | This summary |
 | `tests/hardware/midi_mode_check.py` | Listening check: Combination vs Program mode |
 | `tests/hardware/midi_split_probe.py` | Split/layer probe: other channels + Local Off (one step per run) |
+| `tests/hardware/midi_live_edit_probe.py` | Live layer edit of A000 via Current Combination Dump `49` (read / bells-off / choir-up / restore) |
 | `start.bat` | **Starts the Combination browser** (local server + Edge) |
 | `web/` | The browser app (Web MIDI): `index.html`, `js/`, `css/`, `data/combis.js` |
 | `tools/gen_combis.py` | Regenerates `web/data/combis.js` from the Voice Name List PDF |
