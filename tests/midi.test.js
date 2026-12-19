@@ -143,6 +143,20 @@ test('waitSysex resolves on the matching reply, ignores others', async () => {
   assert.deepEqual(await wait, MODE_REPLY);
 });
 
+test('each SysEx reply goes to the oldest matching wait only', async () => {
+  const access = withInput([makePort('q', 'QUAD-CAPTURE')]);
+  const midi = new MidiController(access, {});
+  const ok = b => b[4] === 0x23;
+  const first = midi.waitSysex(ok, 1000);
+  const second = midi.waitSysex(ok, 1000);
+  const reply1 = [0xF0, 0x42, 0x33, 0x63, 0x23, 0xF7];
+  const reply2 = [0xF0, 0x42, 0x33, 0x63, 0x23, 0x01, 0xF7];
+  access.emit(reply1);
+  access.emit(reply2);
+  assert.deepEqual(await first, reply1);
+  assert.deepEqual(await second, reply2);
+});
+
 test('waitSysex times out with null', async () => {
   const midi = new MidiController(withInput([makePort('q', 'QUAD-CAPTURE')]), {});
   assert.equal(await midi.waitSysex(() => true, 30), null);

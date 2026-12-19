@@ -51,7 +51,7 @@ export async function syncNames(midi, { channel, banks, onProgress = () => {}, o
       onProgress(`Reading bank ${bank}… (${i + 1} of ${order.length})`);
       const index = BANKS.indexOf(bank);
       const body = await askKorg(midi, channel, combiBankDumpRequest(channel, bank), 0x4D, limits.bank, `bank ${bank}`,
-        b => (b[1] & 0x03) === index);          // header: reserved, kind|bank, number
+        b => (b[1] & 0x30) === 0x10 && (b[1] & 0x03) === index);   // header: reserved, kind|bank, number; kind 1 = one bank
       const data = decode7(body.slice(3));
       if (data.length < BANK_BYTES) throw new KorgError(`bank ${bank}: incomplete data from the Korg. Try again.`);
       onBank(bank, parseCombiBank(data), new Date().toISOString());

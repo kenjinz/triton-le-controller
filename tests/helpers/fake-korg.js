@@ -90,12 +90,12 @@ export function fakeKorg({ channel = 4, answer = true, failBank = null, errorCod
     async sendSysex(bytes) {
       requests.push(bytes);
       const reply = answer ? korgReply(bytes, { channel, failBank, errorCode, truncate, wrongBank, refuseLive }) : null;
-      if (reply) setTimeout(() => { for (const w of [...waiters]) w(reply); }, 1);
+      if (reply) setTimeout(() => { for (const w of waiters) if (w(reply)) break; }, 1);   // oldest matching wait only
       return true;
     },
     waitSysex(match, timeoutMs) {
       return new Promise(resolve => {
-        const w = bytes => { if (match(bytes)) { waiters.delete(w); clearTimeout(t); resolve(bytes); } };
+        const w = bytes => { if (!match(bytes)) return false; waiters.delete(w); clearTimeout(t); resolve(bytes); return true; };
         const t = setTimeout(() => { waiters.delete(w); resolve(null); }, timeoutMs);
         waiters.add(w);
       });
