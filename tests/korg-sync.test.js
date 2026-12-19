@@ -72,3 +72,30 @@ test('nothing sent when the port is unavailable', async () => {
     { channel: 4, banks: ['A'], timeouts: FAST });
   assert.match(result.error, /MIDI port/);
 });
+
+test('a short bank dump is an error and is not stored', async () => {
+  const { midi } = fakeKorg({ truncate: 'B' });
+  const r = recorder();
+  const result = await syncNames(midi, { channel: 4, banks: ['A', 'B'], timeouts: FAST, ...r.opts });
+  assert.deepEqual(result.synced, ['A']);
+  assert.match(result.error, /bank B.*incomplete/);
+  assert.deepEqual(Object.keys(r.banks), ['A']);
+});
+
+test('a short Global dump is an error and no categories are stored', async () => {
+  const { midi } = fakeKorg({ truncate: 'global' });
+  const r = recorder();
+  const result = await syncNames(midi, { channel: 4, banks: ['A'], timeouts: FAST, ...r.opts });
+  assert.match(result.error, /category names.*incomplete/);
+  assert.equal(r.categories, null);
+  assert.deepEqual(r.banks, {});
+});
+
+test('a reply for a different bank is not taken for the requested one', async () => {
+  const { midi } = fakeKorg({ wrongBank: 'A' });
+  const r = recorder();
+  const result = await syncNames(midi, { channel: 4, banks: ['A'], timeouts: FAST, ...r.opts });
+  assert.deepEqual(result.synced, []);
+  assert.match(result.error, /bank A/);
+  assert.deepEqual(r.banks, {});
+});

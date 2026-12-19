@@ -125,6 +125,13 @@
     $('.bank[data-bank="A"]').click(); await wait();
     check('failed sync keeps bank A names', cellText('A005') === 'A005 Test');
     window.KORG_SILENT = false; window.SYNC_TIMEOUTS = undefined;
+    $('.sync-start').click(); await wait(1);
+    $('.pick[data-id="A010"]').focus(); key('F2');
+    $('input.rename').value = 'Half typed';
+    await wait(400);
+    check('a bank arriving during a rename keeps the typed text', $('input.rename')?.value === 'Half typed'
+      && $('.sync-progress').textContent.startsWith('Synced banks A'), ($('input.rename')?.value ?? 'no box') + ' / ' + $('.sync-progress').textContent);
+    key('Escape', {}, $('input.rename')); await wait();
     $('.sync-cancel').click(); await wait();
     check('Close hides the sync bar', $('.sync-bar').hidden);
 
@@ -136,7 +143,7 @@
     spare.hidden = true;
     spare.querySelector('.sync-open').click();
     check('without SysEx permission: Start disabled and explained', spare.querySelector('.sync-start').disabled
-      && spare.querySelector('.sync-progress').textContent.includes('Allow full MIDI control'), spare.querySelector('.sync-progress').textContent);
+      && spare.querySelector('.sync-progress').textContent.includes('Site permissions'), spare.querySelector('.sync-progress').textContent);
 
     // Enter on header / toolbar buttons must press that button, not select a combination
     SENT.length = 0;

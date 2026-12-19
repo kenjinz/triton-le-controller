@@ -17,7 +17,8 @@ function shortTime(iso) {
 const SECONDS_PER_BANK = 20;
 const estimate = banks => (banks * SECONDS_PER_BANK >= 60 ? `~${Math.round(banks * SECONDS_PER_BANK / 60)} min`
   : `~${banks * SECONDS_PER_BANK} s`);
-const NO_SYSEX = 'Allow full MIDI control (SysEx) in the browser to sync names: reload the page and accept the prompt.';
+const NO_SYSEX = 'Syncing needs full MIDI control (SysEx). Click the icon left of the address bar → Site permissions → '
+  + 'allow "MIDI devices" (full control), then reload the page.';
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -203,7 +204,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
         timeouts: globalThis.SYNC_TIMEOUTS,     // test hook (ui-selftest); undefined in normal use
         onProgress: text => showSyncText(text),
         onCategories: names => setData(setKorgCategories(getData(), names)),
-        onBank: (bank, list, syncedAt) => { count += list.length; setData(setKorgBank(getData(), bank, list, syncedAt)); render(); },
+        onBank: (bank, list, syncedAt) => { count += list.length; setData(setKorgBank(getData(), bank, list, syncedAt)); refreshAfterSync(); },
       })
       : { synced: [], error: 'No MIDI connection: check the port shown at the top.' };
     state.syncing = false;
@@ -214,7 +215,14 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
       showSyncText(`Synced banks ${result.synced.join(', ')} (${count} names).`);
     }
     syncCancel.textContent = 'Close';
-    render();
+    refreshAfterSync();
+  }
+
+  // Rebuilding the grid would throw away a rename being typed; then only the status lines are updated (the grid is
+  // rebuilt when the rename ends).
+  function refreshAfterSync() {
+    if (state.editing) renderKorgStatus();
+    else render();
   }
 
   function emptyText() {
