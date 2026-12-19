@@ -49,6 +49,9 @@ button, input, select { font: inherit; color: inherit; }
 .status[data-status="denied"], .status[data-status="unsupported"] { background: #f1d3cd; }
 .status[data-status="busy"]::before, .status[data-status="no-port"]::before,
 .status[data-status="denied"]::before, .status[data-status="unsupported"]::before { background: var(--led); }
+.notice { color: #8f2a1d; font-size: 0.92em; }
+.notice:empty { display: none; }
+.mine-mark { margin-left: 6px; color: var(--lcd, #1d6b3c); font-size: 0.9em; }
 .panic {
   padding: 6px 14px; border: 1px solid #8f2a1d; border-radius: var(--radius-key);
   background: #c7432f; color: #fff; cursor: pointer;

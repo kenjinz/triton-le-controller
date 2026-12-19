@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMBIS } from '../web/data/combis.js';
 import { defaultData, setKorgBank, setKorgCategories } from '../web/js/store.js';
-import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced } from '../web/js/nav.js';
+import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced, isMine } from '../web/js/nav.js';
 
 const by = Object.fromEntries(COMBIS.map(c => [c.id, c]));
 const ids = list => list.map(c => c.id);
@@ -90,4 +90,13 @@ test('search uses Korg names and categories, not old factory names, for synced b
   assert.ok(!find(by.A003.name).includes('A003'));
   assert.ok(find('korg pad').includes('A003'));
   assert.ok(find('pads').includes('A003'));
+});
+
+test('isMine is true only when the stored version is switched to mine', () => {
+  const entry = use => ({ base: [], overrides: {}, use });
+  const d = { layers: { A001: entry('mine'), A002: entry('original') } };
+  assert.equal(isMine('A001', d), true);
+  assert.equal(isMine('A002', d), false);
+  assert.equal(isMine('A003', d), false);
+  assert.equal(isMine('A001', {}), false);
 });

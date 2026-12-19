@@ -4,6 +4,10 @@ import { COMBIS } from '../data/combis.js';
 import { requestAccess, MidiController } from './midi.js';
 import { loadData, saveData } from './store.js';
 import { parseCombiId } from './korg.js';
+import { isMine } from './nav.js';
+import { applyOverrides } from './layers.js';
+import { currentCombiDump } from './korg-sysex.js';
+import { liveReply } from './korg-live.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
 
@@ -25,6 +29,7 @@ const portSelect = document.getElementById('port-select');
 const channelSelect = document.getElementById('channel-select');
 const statusEl = document.getElementById('status');
 const panicBtn = document.getElementById('panic');
+const noticeEl = document.getElementById('notice');
 
 function showStatus(status) {
   statusEl.dataset.status = status;
@@ -42,13 +47,29 @@ const selection = {
   current: null,
   lastSentAt: -Infinity,
   listeners: new Set(),
+  seq: 0,
   async select(id) {
     const { bank, number } = parseCombiId(id);
-    if (!midi || !(await midi.selectCombi(bank, number))) return false;   // the header status explains why
+    const seq = ++this.seq;
+    if (noticeEl) noticeEl.textContent = '';
+    if (!midi) return false;
+    // "My version" goes out in the same burst as the Program Change; the wait for the Korg's answer is registered first.
+    let dump = null;
+    if (isMine(id, data)) {
+      try {
+        const { base, overrides } = data.layers[id];
+        dump = currentCombiDump(midi.channel, applyOverrides(base, overrides));
+      } catch { dump = null; }   // can't be built: play the original
+    }
+    const live = dump ? liveReply(midi, midi.channel) : null;
+    if (!(await midi.selectCombi(bank, number, dump ? [dump] : []))) return false;   // the header status explains why
     this.current = id;
     this.lastSentAt = performance.now();
     setData({ ...data, lastSelected: id });
-    for (const fn of this.listeners) fn(id);
+    live?.then(r => {
+      if (!r.ok && seq === this.seq && noticeEl) noticeEl.textContent = `${id}: my version not loaded – playing the original`;
+    });
+    for (const fn of this.listeners) fn(id, live);
     return true;
   },
   subscribe(fn) { this.listeners.add(fn); },

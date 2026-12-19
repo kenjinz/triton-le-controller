@@ -33,7 +33,7 @@ function serve() {
 
 function dumpDom(url, profile) {
   return new Promise((resolve, reject) => execFile(EDGE,
-    ['--headless', '--disable-gpu', '--virtual-time-budget=8000', `--user-data-dir=${profile}`, '--dump-dom', url],
+    ['--headless', '--disable-gpu', '--virtual-time-budget=20000', `--user-data-dir=${profile}`, '--dump-dom', url],
     { timeout: 90_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => (err && !stdout ? reject(err) : resolve(stdout))));
 }
 

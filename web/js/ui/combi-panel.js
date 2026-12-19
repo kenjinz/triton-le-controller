@@ -3,7 +3,7 @@
 // Future panels follow the same shape: mountXxxPanel(root, deps) -> { refresh() }.
 
 import { BANKS, parseCombiId } from '../korg.js';
-import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced } from '../nav.js';
+import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced, isMine } from '../nav.js';
 import { setRename, toggleFavourite, exportData, importData, setKorgCategories, setKorgBank } from '../store.js';
 import { syncNames } from '../korg-sync.js';
 
@@ -116,6 +116,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
       editing
         ? el('input', { className: 'rename', value: displayName(c, data), maxLength: 24, 'aria-label': `New name for ${c.id}` })
         : el('span', { className: 'name' }, displayName(c, data)),
+      isMine(c.id, data) ? el('span', { className: 'mine-mark', title: 'My version' }, '✎') : '',
       el('span', { className: 'cat' }, displayCategory(c, data)),
       renamed ? el('span', { className: 'factory' }, `(${baseName(c, data)})`) : '',
     ];
