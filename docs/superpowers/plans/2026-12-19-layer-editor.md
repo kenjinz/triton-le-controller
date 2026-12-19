@@ -290,7 +290,8 @@ test('no builder can produce a write or memory dump', () => {
   - click A004 → no `49` sent;
   - set `window.KORG_SILENT = true`, click A005 → the select still happens (LCD shows A005) and after 2.2 s `#notice`
     reads `A005: my version not loaded – playing the original`; reset `KORG_SILENT`, click A004 → notice empty.
-  (Keep the existing checks; adjust the first check's expectations only if seeding changes them.)
+  (Keep the existing checks; adjust the first check's expectations only if seeding changes them.) In
+  `tests/ui.test.js` raise `--virtual-time-budget` from 8000 to 20000: the 2 s Korg timeout exceeds the old budget.
 - [ ] **Step 2: Run `npm test`** – Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run `npm test`** – Expected: PASS.
@@ -341,8 +342,7 @@ test('no builder can produce a write or memory dump', () => {
   `sysex`.
 - Produces: `mountLayerPanel(root, deps) -> { refresh() }`; third tab button
   `<button id="tab-layers" class="tab" … data-view="layers">Layers</button>` and `<section id="layers-root" hidden>`.
-  `tests/ui.test.js` runs every page in a list: `ui-selftest.html` (≥ 25 checks) and `layers-selftest.html` (≥ 15),
-  each with `--virtual-time-budget=20000` (the 2 s Korg timeouts in these checks exceed today's 8000).
+  `tests/ui.test.js` runs every page in a list: `ui-selftest.html` (≥ 25 checks) and `layers-selftest.html` (≥ 15).
 
 Behaviour (spec "Design"):
 - No `selection.current` → `Pick a combination first`. No SysEx → the same explanation text family as Read names,
