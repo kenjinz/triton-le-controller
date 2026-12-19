@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMBIS } from '../web/data/combis.js';
-import { defaultData } from '../web/js/store.js';
-import { stepCombi, displayName, filterCombis } from '../web/js/nav.js';
+import { defaultData, setKorgBank, setKorgCategories } from '../web/js/store.js';
+import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced } from '../web/js/nav.js';
 
 const by = Object.fromEntries(COMBIS.map(c => [c.id, c]));
 const ids = list => list.map(c => c.id);
@@ -52,4 +52,42 @@ test('favouritesOnly across banks, in Korg order', () => {
   const d = { ...defaultData(), favourites: ['C001', 'A002'] };
   assert.deepEqual(ids(filterCombis(COMBIS, { bank: 'B', favouritesOnly: true }, d)), ['A002', 'C001']);
   assert.deepEqual(ids(filterCombis(COMBIS, { bank: 'B', favouritesOnly: true, query: 'zzz-none' }, d)), []);
+});
+
+// Bank A synced: A003 is "Korg Pad" in category 2 ("Pads"), A004 has a blank name. Bank B not synced.
+function syncedA() {
+  const combis = Array.from({ length: 128 }, (_, i) => ({ name: `Korg A${i}`, category: 0 }));
+  combis[3] = { name: 'Korg Pad', category: 2 };
+  combis[4] = { name: '', category: 1 };
+  return setKorgBank(setKorgCategories(defaultData(), ['Keyboard', 'Organ', 'Pads']), 'A', combis, '2026-12-19T19:10:00.000Z');
+}
+
+test('factory names and categories for banks not synced', () => {
+  const d = syncedA();
+  assert.equal(isSynced('B', d), false);
+  assert.equal(baseName(by.B000, d), by.B000.name);
+  assert.equal(displayCategory(by.B000, d), by.B000.category);
+});
+
+test('Korg name and category for a synced bank; blank Korg name shows the id', () => {
+  const d = syncedA();
+  assert.equal(isSynced('A', d), true);
+  assert.equal(displayName(by.A003, d), 'Korg Pad');
+  assert.equal(displayCategory(by.A003, d), 'Pads');
+  assert.equal(displayName(by.A004, d), 'A004');
+  assert.equal(displayCategory({ id: 'A010', bank: 'A' }, setKorgCategories(d, [])), '');
+});
+
+test('a rename beats the Korg name', () => {
+  const d = { ...syncedA(), renames: { A003: 'My Split' } };
+  assert.equal(displayName(by.A003, d), 'My Split');
+  assert.equal(baseName(by.A003, d), 'Korg Pad');
+});
+
+test('search uses Korg names and categories, not old factory names, for synced banks', () => {
+  const d = syncedA();
+  const find = query => ids(filterCombis(COMBIS, { bank: 'A', query }, d));
+  assert.ok(!find(by.A003.name).includes('A003'));
+  assert.ok(find('korg pad').includes('A003'));
+  assert.ok(find('pads').includes('A003'));
 });

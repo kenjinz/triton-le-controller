@@ -7,8 +7,14 @@
 <script>
   localStorage.clear();
   window.SENT = [];
+  // The fake port also plays the Korg: SysEx requests are answered through MIDI_IN by window.KORG_REPLY
+  // (tests/helpers/fake-korg.js, synthetic data), unless window.KORG_SILENT is set.
   const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
-    send: b => window.SENT.push(b.map(x => x.toString(16).padStart(2, '0')).join(' ')) };
+    send: b => {
+      window.SENT.push([...b].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const reply = b[0] === 0xF0 && !window.KORG_SILENT && window.KORG_REPLY?.([...b]);
+      if (reply) setTimeout(() => window.MIDI_IN(reply), 1);
+    } };
   window.PORT = port;
   window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
   window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
@@ -26,6 +32,9 @@
   const lcd = () => $('.lcd-id').textContent + ' ' + $('.lcd-name').textContent;
   const ids = () => [...document.querySelectorAll('.pick')].map(p => p.dataset.id);
   try {
+    window.KORG_REPLY = (await import('/tests/helpers/fake-korg.js')).korgReply;
+    const { COMBIS } = await import('/web/data/combis.js');
+    const factory = id => COMBIS.find(c => c.id === id);
     await import('/web/js/app.js');
     await wait(200);
     check('status ready', $('#status').textContent === 'Ready', $('#status').textContent);
@@ -76,6 +85,68 @@
     $('.star[data-id="A010"]').click(); $('.fav-toggle').click();
     check('favourites filter', ids().join(',') === 'A010', ids().join(','));
     $('.fav-toggle').click();
+
+    // ---------------------------------------------------------------- Sync names from the Korg
+    check('before sync: factory names status line', $('.korg-status').textContent === 'Showing factory names, not your Korg’s – press Read names from Korg', $('.korg-status').textContent);
+    check('sync bar hidden until asked', $('.sync-bar').hidden);
+    check('button says which way', $('.sync-open').textContent === 'Read names from Korg', $('.sync-open').textContent);
+    $('.sync-open').click(); await wait();
+    const bankBoxes = () => [...document.querySelectorAll('.sync-bank')];
+    check('sync bar lists banks A, B, C, all ticked', !$('.sync-bar').hidden
+      && bankBoxes().map(b => b.dataset.bank + b.checked).join() === 'Atrue,Btrue,Ctrue');
+    check('bar says the direction and that the Korg is not changed', $('.sync-title').textContent === 'Read names from Korg → app:'
+      && $('.sync-bar').textContent.includes('Nothing on the Korg is changed.'), $('.sync-bar').textContent);
+    check('sync bar says when each bank was read', $('.sync-banks').textContent.includes('A: never'), $('.sync-banks').textContent);
+    check('estimate for three banks', $('.sync-estimate').textContent === '~1 min', $('.sync-estimate').textContent);
+    bankBoxes()[1].click(); bankBoxes()[2].click(); await wait();
+    check('estimate for one bank', $('.sync-estimate').textContent === '~20 s', $('.sync-estimate').textContent);
+    bankBoxes()[0].click(); await wait();
+    check('Start disabled with no bank ticked', $('.sync-start').disabled);
+    bankBoxes()[0].click(); await wait();
+    SENT.length = 0; $('.sync-start').click(); await wait(400);
+    check('sync sends check, categories and bank A only', SENT.includes('f0 42 33 63 12 f7') && SENT.includes('f0 42 33 63 0e 00 f7')
+      && SENT.includes('f0 42 33 63 1d 10 00 00 f7') && !SENT.some(m => m.startsWith('f0 42 33 63 1d 11')), JSON.stringify(SENT));
+    check('success message', $('.sync-progress').textContent === 'Read banks A (128 names).', $('.sync-progress').textContent);
+    $('.bank[data-bank="A"]').click(); await wait();
+    const cellText = id => $(`.pick[data-id="${id}"] .name`).textContent;
+    check('A005 shows the Korg name and category', cellText('A005') === 'A005 Test'
+      && $('.pick[data-id="A005"] .cat').textContent === 'Cat 5', cellText('A005'));
+    check('rename still wins; hint shows the Korg name', cellText('A003') === 'My Split'
+      && $('.pick[data-id="A003"]').parentElement.querySelector('.factory')?.textContent === '(A003 Test)');
+    $('.pick[data-id="A003"]').click(); await wait();
+    check('LCD meta shows the Korg name under a rename', $('.lcd-meta').textContent.includes('Korg name: A003 Test'), $('.lcd-meta').textContent);
+    check('status line names the synced bank', $('.korg-status').textContent.startsWith('Names from your Korg: A · read '), $('.korg-status').textContent);
+    check('per-bank line updated', /A: read \d+ \w{3} \d\d:\d\d/.test($('.sync-banks').textContent), $('.sync-banks').textContent);
+    check('Korg names saved', JSON.parse(localStorage.getItem('tritonle.v1')).korg.banks.A.combis.length === 128);
+    $('.bank[data-bank="B"]').click(); await wait();
+    check('bank B (not synced) keeps factory names', cellText('B000') === factory('B000').name, cellText('B000'));
+
+    window.KORG_SILENT = true; window.SYNC_TIMEOUTS = { mode: 50, global: 50, bank: 200 };
+    $('.sync-start').click(); await wait(300);
+    check('no answer → error explains, Start usable again', $('.sync-progress').classList.contains('error')
+      && $('.sync-progress').textContent.includes('did not answer') && !$('.sync-start').disabled, $('.sync-progress').textContent);
+    $('.bank[data-bank="A"]').click(); await wait();
+    check('failed sync keeps bank A names', cellText('A005') === 'A005 Test');
+    window.KORG_SILENT = false; window.SYNC_TIMEOUTS = undefined;
+    $('.sync-start').click(); await wait(1);
+    $('.pick[data-id="A010"]').focus(); key('F2');
+    $('input.rename').value = 'Half typed';
+    await wait(400);
+    check('a bank arriving during a rename keeps the typed text', $('input.rename')?.value === 'Half typed'
+      && $('.sync-progress').textContent.startsWith('Read banks A'), ($('input.rename')?.value ?? 'no box') + ' / ' + $('.sync-progress').textContent);
+    key('Escape', {}, $('input.rename')); await wait();
+    $('.sync-cancel').click(); await wait();
+    check('Close hides the sync bar', $('.sync-bar').hidden);
+
+    const { mountCombiPanel } = await import('/web/js/ui/combi-panel.js');
+    const spare = document.createElement('div');
+    let spareData = JSON.parse(localStorage.getItem('tritonle.v1'));
+    mountCombiPanel(spare, { combis: COMBIS, getData: () => spareData, setData: d => { spareData = d; },
+      selection: { subscribe() {} }, midi: null, sysex: false });
+    spare.hidden = true;
+    spare.querySelector('.sync-open').click();
+    check('without SysEx permission: Start disabled and explained', spare.querySelector('.sync-start').disabled
+      && spare.querySelector('.sync-progress').textContent.includes('Site permissions'), spare.querySelector('.sync-progress').textContent);
 
     // Enter on header / toolbar buttons must press that button, not select a combination
     SENT.length = 0;

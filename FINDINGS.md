@@ -59,8 +59,11 @@ VALUE dial one click right → [REC/WRITE] → [F8] (Update Global Setting) → 
 Korg's MIDI Implementation. `names.txt` lists the real names. **Only 42 of 384 combinations still have their factory
 name** (A: 29, B: 0, C: 13), so the app's factory list is mostly wrong for this Korg.
 
+The browser app's **Read names from Korg** (Combinations tab) reads the same combination bank dumps (`1D 1b 00 00` → `4D`) plus
+the Global dump (`0E` → `51`, combination category names at decoded bytes 584–839) over Web MIDI SysEx.
+
 Windows note: python-rtmidi drops SysEx over ~1 KB, so the backup reads MIDI input through `tools/winmm_sysex_in.py`
-(winmm.dll via ctypes, 64 KB buffers). Web MIDI in Edge is not affected by that limit (untested).
+(winmm.dll via ctypes, 64 KB buffers). Web MIDI in Edge is not affected by that limit (verified 2026-12-19: three ~51 KB bank dumps arrive complete).
 
 The "Not working" findings below were made **before** this change.
 

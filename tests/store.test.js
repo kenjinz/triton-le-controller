@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STORAGE_KEY, SCHEMA_VERSION, defaultData, loadData, saveData, setRename, toggleFavourite,
-  exportData, importData } from '../web/js/store.js';
+  exportData, importData, setKorgCategories, setKorgBank } from '../web/js/store.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 
 test('defaults', () => {
-  assert.equal(SCHEMA_VERSION, 1);
+  assert.equal(SCHEMA_VERSION, 2);
   assert.deepEqual(defaultData(), {
-    version: 1, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
+    version: 2, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
+    korg: { categories: [], banks: {} },
   });
   assert.deepEqual(loadData(mem()), defaultData());
 });
@@ -98,4 +99,50 @@ test('songs, footswitch and view round trip; bad entries dropped', () => {
 test('a songs-only file can be imported', () => {
   assert.deepEqual(importData('{"songs":[{"id":"a","name":"X","steps":["B008"]}]}').songs,
     [{ id: 'a', name: 'X', steps: ['B008'] }]);
+});
+
+const bankOf = prefix => Array.from({ length: 128 }, (_, i) => ({ name: `${prefix}${i}`, category: i % 16 }));
+const SYNCED = '2026-12-19T19:10:00.000Z';
+
+test('Korg names per bank survive save/load', () => {
+  let d = setKorgCategories(defaultData(), ['Keyboard', 'Organ']);
+  d = setKorgBank(d, 'A', bankOf('A'), SYNCED);
+  const s = mem();
+  saveData(s, d);
+  const back = loadData(s);
+  assert.deepEqual(back.korg.categories, ['Keyboard', 'Organ']);
+  assert.equal(back.korg.banks.A.syncedAt, SYNCED);
+  assert.deepEqual(back.korg.banks.A.combis[5], { name: 'A5', category: 5 });
+  assert.equal(back.korg.banks.B, undefined);
+});
+
+test('invalid stored Korg banks are dropped on load', () => {
+  const s = mem();
+  s.setItem(STORAGE_KEY, JSON.stringify({ korg: {
+    categories: ['ok', 7],
+    banks: {
+      A: { syncedAt: SYNCED, combis: bankOf('A').slice(1) },
+      D: { syncedAt: SYNCED, combis: bankOf('D') },
+      B: { syncedAt: 'not a date', combis: bankOf('B') },
+      C: { syncedAt: SYNCED, combis: bankOf('C').map((c, i) => (i === 9 ? { name: 'x', category: 99 } : c)) },
+    },
+  } }));
+  const d = loadData(s);
+  assert.deepEqual(d.korg.banks, {});
+  assert.deepEqual(d.korg.categories, ['ok', '']);
+});
+
+test('v1 data without korg loads with empty korg', () => {
+  const s = mem();
+  s.setItem(STORAGE_KEY, JSON.stringify({ version: 1, renames: { A001: 'x' } }));
+  const d = loadData(s);
+  assert.deepEqual(d.korg, { categories: [], banks: {} });
+  assert.equal(d.renames.A001, 'x');
+});
+
+test('export leaves out Korg names; import gives empty korg', () => {
+  const d = setKorgBank({ ...defaultData(), renames: { A001: 'x' } }, 'A', bankOf('A'), SYNCED);
+  const text = exportData(d);
+  assert.equal('korg' in JSON.parse(text), false);
+  assert.deepEqual(importData(text).korg, { categories: [], banks: {} });
 });
