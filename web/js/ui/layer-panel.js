@@ -284,7 +284,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
 
   // ---------------------------------------------------------------- reading
   function show(id) {
-    if (id !== state.id) { state.lineError = ''; state.record = null; state.error = ''; state.selected = null; }
+    if (id !== state.id) { state.lineError = ''; state.record = null; state.error = ''; state.selected = null; endDrag(); }
     state.id = id;
   }
 
@@ -386,10 +386,13 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
 
   // ---------------------------------------------------------------- editing
   // Every edit: clamp, store as an override (this also switches to My version), then send through the throttle.
+  // It works on My version even while Original is showing, so clamps and "unchanged" compare with what is stored.
   function edit(n, changes, { final = false } = {}) {
-    if (!canEdit()) { render(); return; }
+    if (!canEdit() || !Number.isInteger(n) || n < 1 || n > 8) { render(); return; }
     const id = state.id;
-    const was = parseTimbres(shownRecord())[n - 1];
+    const was = parseTimbres(applyOverrides(state.record, entry()?.overrides ?? {}))[n - 1];
+    const usable = 'status' in changes ? was.status === 0 || was.status === OFF : selectable(was, globalChannel());
+    if (!usable) { render(); return; }
     const next = { ...was };
     const changed = {};
     for (const [field, raw] of Object.entries(changes)) {
@@ -445,18 +448,32 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   }
 
   // Bar handles: the pointer's x over the track picks the key (semitone snap); bottom never passes top (clampField).
-  function dragTo(clientX, final) {
+  // A drag belongs to the Combination it started on, and only real movement (3 px or another key) edits:
+  // a click on a grip changes nothing (a clipped range keeps its real end).
+  const noteUnder = clientX => {
     const rect = track.getBoundingClientRect();
-    if (!state.drag || !rect.width) return;
-    edit(state.drag.t, { [state.drag.field]: noteAt(geometry, (clientX - rect.left) / rect.width) }, { final });
+    return rect.width ? noteAt(geometry, (clientX - rect.left) / rect.width) : null;
+  };
+  function dragTo(clientX, final) {
+    const d = state.drag;
+    if (!d || d.id !== state.id) return;
+    const note = noteUnder(clientX);
+    if (note === null) return;
+    if (!d.moved && Math.abs(clientX - d.x) < 3 && note === d.note) return;
+    d.moved = true;
+    edit(d.t, { [d.field]: note }, { final });
   }
   const onDragMove = e => dragTo(e.clientX, false);
-  function onDragEnd(e) {
+  function endDrag() {
     document.removeEventListener('pointermove', onDragMove);
     document.removeEventListener('pointerup', onDragEnd);
     document.removeEventListener('pointercancel', onDragEnd);
-    if (e.type === 'pointerup') dragTo(e.clientX, true); else sender.flush();
     state.drag = null;
+  }
+  function onDragEnd(e) {
+    const moved = state.drag?.moved;
+    if (e.type === 'pointerup' && moved) dragTo(e.clientX, true); else sender.flush();
+    endDrag();
   }
 
   // ---------------------------------------------------------------- sound names
@@ -507,7 +524,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     if (!grip || e.button !== 0 || !canEdit()) return;
     e.preventDefault();
     selectLane(Number(grip.dataset.t));
-    state.drag = { t: Number(grip.dataset.t), field: grip.dataset.field };
+    state.drag = { id: state.id, t: Number(grip.dataset.t), field: grip.dataset.field, x: e.clientX, note: noteUnder(e.clientX), moved: false };
     document.addEventListener('pointermove', onDragMove);
     document.addEventListener('pointerup', onDragEnd);
     document.addEventListener('pointercancel', onDragEnd);
@@ -531,6 +548,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   selection.subscribe((id, live) => {
     state.live = { id, live };
     dropUnsent();   // ordering guard: no edit of the previous selection goes out after this one
+    endDrag();
     if (busy()) { if (id !== state.id) state.stale = true; return; }   // our own select, or one to read afterwards
     if (root.hidden) { if (id !== state.id) state.id = null; return; }  // read when shown
     if (needsRead()) load(); else render();   // the same Combination again: re-read only if it failed

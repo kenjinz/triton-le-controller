@@ -39,7 +39,9 @@
     const geometry = keyGeometry(36, 96);
     // A007: my version with edits. T1 top → B4; T6 on with its bottom above its top; T7 on below the keyboard.
     localStorage.setItem('tritonle.v1', JSON.stringify({ version: 3, layers: { A007: { base: fake.fakeCombi('A', 7),
-      overrides: { t1: { top: 71 }, t6: { status: 0, bottom: 100, top: 90 }, t7: { status: 0, bottom: 20, top: 30 } }, use: 'mine' } } }));
+      overrides: { t1: { top: 71 }, t6: { status: 0, bottom: 100, top: 90 }, t7: { status: 0, bottom: 20, top: 30 } }, use: 'mine' },
+      // A011: my version kept but Original playing; T1 bottom C3, volume 80 in my version.
+      A011: { base: fake.fakeCombi('A', 11), overrides: { t1: { bottom: 48, volume: 80 } }, use: 'original' } } }));
     await import('/web/js/app.js');
     await wait(200);
 
@@ -240,6 +242,46 @@
       JSON.stringify(SENT.map(m => m.slice(0, 20))));
     check('A001 shown, read after the selection', L('.layers-id').textContent === 'A001' && SENT.indexOf('f0 42 33 63 1d 20 01 00 f7') > pc);
     check('A003 keeps its confirmed edits', saved().layers.A003.overrides.t1.volume >= 70, JSON.stringify(saved().layers.A003.overrides.t1));
+
+    // ---------------------------------------------------------------- a grip click is not an edit (A001, no entry)
+    const xOf = note => { const k = geometry.find(g => g.note === note); return track.left + (k.left + k.width / 2) / 100 * track.width; };
+    SENT.length = 0;
+    const gripX = g => { const r = g.getBoundingClientRect(); return r.left + r.width / 2; };
+    let g = lane(2).querySelector('.grip.high'), gx = gripX(g);
+    ptr(g, 'pointerdown', gx); ptr(document, 'pointerup', gx);
+    g = lane(1).querySelector('.grip.low'); gx = gripX(g);
+    ptr(g, 'pointerdown', gx); ptr(document, 'pointermove', gx + 1); ptr(document, 'pointerup', gx + 1);
+    await wait(200);
+    check('clicking grips (clipped T2 top, T1 bottom) changes nothing', dumps().length === 0 && !saved().layers.A001
+      && lane(2).querySelector('.lane-bar').title === 'C4–G9', JSON.stringify(SENT.map(m => m.slice(0, 20))));
+
+    // ---------------------------------------------------------------- edits while Original shows work on My version (A011)
+    await pick('A011'); await wait(100);
+    lane(1).click();
+    SENT.length = 0;
+    slide(100); slide(100, 'change'); await wait(200);
+    check('Original showing, my volume 80: setting 100 (the original value) is sent', dumps().length === 1
+      && sentT(dumps()[0], 1).volume === 100 && sentT(dumps()[0], 1).bottom === 48 && saved().layers.A011.overrides.t1.volume === 100,
+      dumps().map(m => JSON.stringify(sentT(m, 1))).join());
+    SENT.length = 0;
+    g = lane(1).querySelector('.grip.high'); gx = gripX(g);
+    ptr(g, 'pointerdown', gx); ptr(document, 'pointermove', xOf(40)); ptr(document, 'pointerup', xOf(40));
+    await wait(200);
+    check('top dragged below my bottom (C3) stops at C3, never bottom > top', dumps().length >= 1
+      && dumps().every(m => sentT(m, 1).top >= sentT(m, 1).bottom) && saved().layers.A011.overrides.t1.top === 48,
+      dumps().map(m => JSON.stringify(sentT(m, 1))).join());
+    await wait(200);
+
+    // ---------------------------------------------------------------- a drag does not carry over to another selection
+    g = lane(1).querySelector('.grip.high'); gx = gripX(g);
+    ptr(g, 'pointerdown', gx); ptr(document, 'pointermove', xOf(55)); await wait(200);
+    SENT.length = 0;
+    await pick('A001'); await wait(100);
+    ptr(document, 'pointermove', xOf(70)); ptr(document, 'pointerup', xOf(70));
+    slide(60); slide(60, 'change');
+    await wait(200);
+    check('drag / slider after selecting A001: no 49, A001 untouched', !SENT.some(isDump) && !saved().layers.A001
+      && L('.layers-id').textContent === 'A001', JSON.stringify(SENT.map(m => m.slice(0, 20))));
 
     // ---------------------------------------------------------------- sound names
     const progress = [];
