@@ -34,6 +34,13 @@ test('ready on construction; selectCombi sends verified bytes on channel 4', asy
   assert.deepEqual(port.sent, [[0xB3, 0, 0], [0xB3, 0x20, 1], [0xC3, 7]]);
 });
 
+test('selectCombi sends extra messages in the same burst', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  assert.equal(await midi.selectCombi('A', 0, [[0xF0, 1, 0xF7]]), true);
+  assert.deepEqual(port.sent, [[0xB3, 0, 0], [0xB3, 0x20, 0], [0xC3, 0], [0xF0, 1, 0xF7]]);
+});
+
 test('setChannel and panic', async () => {
   const port = makePort('q', 'QUAD-CAPTURE');
   const midi = new MidiController(fakeAccess([port]), {});

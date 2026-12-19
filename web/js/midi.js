@@ -102,8 +102,9 @@ export class MidiController {
   }
 
   // Both resolve to true only when the bytes went to an open port.
-  selectCombi(bank, number) {
-    return this.#sendAll(selectCombiMessages(this.#channel, bank, number));
+  // `after` messages go out in the same burst, so no other selection can land between the Program Change and them.
+  selectCombi(bank, number, after = []) {
+    return this.#sendAll([...selectCombiMessages(this.#channel, bank, number), ...after]);
   }
 
   panic() {

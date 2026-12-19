@@ -17,15 +17,17 @@ const GLOBAL_BYTES = COMBI_CATEGORY_OFFSET + 16 * 16;
 export class KorgError extends Error {}
 
 // Send one request and wait for its reply function (or a Korg error) on this channel.
+// `retryHint` ends the no-reply text for a named request.
 // `accept(body)` can reject a reply of the right function that belongs to another request (e.g. another bank).
-export async function askKorg(midi, channel, request, replyFunc, timeoutMs, what, accept = () => true) {
+export async function askKorg(midi, channel, request, replyFunc, timeoutMs, what, accept = () => true,
+  retryHint = 'Try Read names from Korg again.') {
   const wait = midi.waitSysex(bytes => {
     const r = parseKorgReply(bytes, channel);
     return Boolean(r) && ((r.func === replyFunc && accept(r.body)) || ERROR_FUNCS.has(r.func));
   }, timeoutMs);
   if (!(await midi.sendSysex(request))) throw new KorgError(NO_PORT);
   const bytes = await wait;
-  if (!bytes) throw new KorgError(what ? `No reply for ${what}. Try Read names from Korg again.` : NO_ANSWER);
+  if (!bytes) throw new KorgError(what ? `No reply for ${what}. ${retryHint}` : NO_ANSWER);
   const reply = parseKorgReply(bytes, channel);
   const error = korgErrorText(reply);
   if (error) throw new KorgError(what ? `${what}: ${error}.` : `${error}.`);
