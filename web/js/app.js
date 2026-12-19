@@ -79,7 +79,7 @@ function renderPorts() {
 }
 
 async function start() {
-  const { access, status } = await requestAccess();
+  const { access, status, sysex } = await requestAccess();
   if (status !== 'ok') {
     showStatus(status);
     renderPorts();
@@ -92,7 +92,7 @@ async function start() {
     showStatus(midi.status);
     renderPorts();
   }
-  const deps = { combis: COMBIS, getData, setData, midi, selection };
+  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex };
   panels.combis = mountCombiPanel(views.combis, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   showView(data.view);

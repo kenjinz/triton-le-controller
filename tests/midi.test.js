@@ -101,7 +101,65 @@ test('requestAccess statuses', async () => {
   const r = await requestAccess({ requestMIDIAccess: o => { opts = o; return Promise.resolve(access); } });
   assert.equal(r.status, 'ok');
   assert.equal(r.access, access);
-  assert.deepEqual(opts, { sysex: false });
+  assert.equal(r.sysex, true);
+  assert.deepEqual(opts, { sysex: true });
+});
+
+test('requestAccess falls back without sysex', async () => {
+  const access = {};
+  const asked = [];
+  const nav = { requestMIDIAccess: o => { asked.push(o); return o.sysex ? Promise.reject(new Error('no')) : Promise.resolve(access); } };
+  const r = await requestAccess(nav);
+  assert.deepEqual(asked, [{ sysex: true }, { sysex: false }]);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.access, access);
+  assert.equal(r.sysex, false);
+  assert.equal((await requestAccess({})).sysex, false);
+});
+
+function withInput(ports) {
+  const access = fakeAccess(ports);
+  const input = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  access.inputs = new Map([['in', input]]);
+  access.emit = bytes => input.onmidimessage({ data: Uint8Array.from(bytes) });
+  return access;
+}
+const MODE_REPLY = [0xF0, 0x42, 0x33, 0x63, 0x42, 0x00, 0xF7];
+const INQUIRY_REPLY = [0xF0, 0x7E, 0x03, 0x06, 0x02, 0x42, 0x63, 0x00, 0xF7];
+
+test('waitSysex resolves on the matching reply, ignores others', async () => {
+  const access = withInput([makePort('q', 'QUAD-CAPTURE')]);
+  const midi = new MidiController(access, {});
+  const wait = midi.waitSysex(b => b[4] === 0x42 && b[1] === 0x42, 1000);
+  access.emit(INQUIRY_REPLY);
+  access.emit(MODE_REPLY);
+  assert.deepEqual(await wait, MODE_REPLY);
+});
+
+test('waitSysex times out with null', async () => {
+  const midi = new MidiController(withInput([makePort('q', 'QUAD-CAPTURE')]), {});
+  assert.equal(await midi.waitSysex(() => true, 30), null);
+});
+
+test('SysEx never reaches the footswitch listener; other messages still do during a wait', async () => {
+  const access = withInput([makePort('q', 'QUAD-CAPTURE')]);
+  const midi = new MidiController(access, {});
+  const got = [];
+  midi.listen(b => got.push(b));
+  const wait = midi.waitSysex(() => true, 1000);
+  access.emit(MODE_REPLY);
+  access.emit([0xB3, 80, 127]);
+  assert.deepEqual(await wait, MODE_REPLY);
+  assert.deepEqual(got, [[0xB3, 80, 127]]);
+});
+
+test('sendSysex sends to the open port', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  assert.equal(await midi.sendSysex([0xF0, 0x42, 0x33, 0x63, 0x12, 0xF7]), true);
+  assert.deepEqual(port.sent, [[0xF0, 0x42, 0x33, 0x63, 0x12, 0xF7]]);
+  const none = new MidiController(fakeAccess([]), {});
+  assert.equal(await none.sendSysex([0xF0, 0xF7]), false);
 });
 
 // A real Web MIDI port: connection 'closed' until open() succeeds; send() on a closed port silently drops bytes.

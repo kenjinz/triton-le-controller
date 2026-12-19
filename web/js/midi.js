@@ -14,12 +14,18 @@ export function pickOutput(outputs, savedId) {
     ?? null;
 }
 
+// Asks for SysEx (needed to read names from the Korg); if that is refused, falls back to plain MIDI so selecting
+// combinations still works. `sysex` says which one was granted.
 export async function requestAccess(nav = globalThis.navigator) {
-  if (!nav || typeof nav.requestMIDIAccess !== 'function') return { access: null, status: 'unsupported' };
+  if (!nav || typeof nav.requestMIDIAccess !== 'function') return { access: null, status: 'unsupported', sysex: false };
   try {
-    return { access: await nav.requestMIDIAccess({ sysex: false }), status: 'ok' };
+    return { access: await nav.requestMIDIAccess({ sysex: true }), status: 'ok', sysex: true };
   } catch {
-    return { access: null, status: 'denied' };
+    try {
+      return { access: await nav.requestMIDIAccess({ sysex: false }), status: 'ok', sysex: false };
+    } catch {
+      return { access: null, status: 'denied', sysex: false };
+    }
   }
 }
 
@@ -31,6 +37,7 @@ export class MidiController {
   #status = 'no-port';
   #onChange;
   #listener = null;
+  #sysexWaiters = new Set();
 
   constructor(access, { savedPortId = null, channel = 4, onChange = () => {} } = {}) {
     this.#access = access;
@@ -39,21 +46,38 @@ export class MidiController {
     this.#onChange = onChange;
     access.onstatechange = () => { this.#refreshPort(); this.#attachInputs(); };
     this.#refreshPort();
-  }
-
-  // fn(bytes) for every message from any MIDI input, except clock / active sensing. One listener at a time.
-  listen(fn) {
-    this.#listener = fn;
     this.#attachInputs();
   }
 
+  // fn(bytes) for every message from any MIDI input, except SysEx and clock / active sensing. One listener at a time.
+  listen(fn) {
+    this.#listener = fn;
+  }
+
+  // Resolves with the first incoming SysEx message (F0 ... F7) for which match(bytes) is true, or null after
+  // timeoutMs. Several waits can be pending; SysEx goes only to them, never to the listen() listener.
+  waitSysex(match, timeoutMs) {
+    return new Promise(resolve => {
+      const waiter = bytes => {
+        if (!match(bytes)) return;
+        this.#sysexWaiters.delete(waiter);
+        clearTimeout(timer);
+        resolve(bytes);
+      };
+      const timer = setTimeout(() => { this.#sysexWaiters.delete(waiter); resolve(null); }, timeoutMs);
+      this.#sysexWaiters.add(waiter);
+    });
+  }
+
   #attachInputs() {
-    if (!this.#listener || !this.#access.inputs) return;
+    if (!this.#access.inputs) return;
     for (const input of this.#access.inputs.values()) {
       if (input.state === 'disconnected') continue;
       input.onmidimessage = e => {
         const bytes = [...e.data];
-        if (bytes.length && bytes[0] < 0xF8) this.#listener?.(bytes);
+        if (!bytes.length) return;
+        if (bytes[0] === 0xF0) { for (const w of [...this.#sysexWaiters]) w(bytes); }
+        else if (bytes[0] < 0xF8) this.#listener?.(bytes);
       };
     }
   }
@@ -84,6 +108,10 @@ export class MidiController {
 
   panic() {
     return this.#sendAll(panicMessages(this.#channel));
+  }
+
+  sendSysex(bytes) {
+    return this.#sendAll([bytes]);
   }
 
   // Ports that are present and not reported as disconnected.
