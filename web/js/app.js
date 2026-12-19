@@ -46,6 +46,7 @@ let midi = null;
 // `current` is only what this session selected: the Korg can't report what it is playing.
 const selection = {
   current: null,
+  pending: null,     // the newest selection still waiting for the port: queued edits of `current` must not go out
   lastSentAt: -Infinity,
   listeners: new Set(),
   seq: 0,
@@ -63,7 +64,10 @@ const selection = {
       } catch { dump = null; }   // can't be built: play the original
     }
     const live = dump ? liveReply(midi, midi.channel) : null;
-    if (!(await midi.selectCombi(bank, number, dump ? [dump] : []))) return false;   // the header status explains why
+    this.pending = id;   // set before awaiting: from here on no edit of another Combination is sent
+    const sent = await midi.selectCombi(bank, number, dump ? [dump] : []);
+    if (seq === this.seq) this.pending = null;
+    if (!sent) return false;   // the header status explains why
     this.current = id;
     this.lastSentAt = performance.now();
     setData({ ...data, lastSelected: id });

@@ -9,9 +9,8 @@
 
 import { parseCombiId } from '../korg.js';
 import { displayName } from '../nav.js';
-import { setLayer, discardLayer } from '../store.js';
+import { setLayer, discardLayer, setProgramBank } from '../store.js';
 import { parseTimbres } from '../korg-sysex.js';
-import { setProgramBank } from '../store.js';
 import { readCombi, sendLive, readProgramBanks } from '../korg-live.js';
 import { KEYS, noteName, applyOverrides, setOverride, clampField, throttle, isEditable, programLabel, transposeLabel,
   zoneColours } from '../layers.js';
@@ -127,6 +126,8 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     const e = entry();
     return e?.use === 'mine' ? applyOverrides(state.record, e.overrides) : state.record;
   }
+  // My version (the stored edits over the original), also while Original shows: what edits change.
+  const myRecord = () => applyOverrides(state.record, entry()?.overrides ?? {});
 
   // ---------------------------------------------------------------- rendering
   function renderTop() {
@@ -390,7 +391,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   function edit(n, changes, { final = false } = {}) {
     if (!canEdit() || !Number.isInteger(n) || n < 1 || n > 8) { render(); return; }
     const id = state.id;
-    const was = parseTimbres(applyOverrides(state.record, entry()?.overrides ?? {}))[n - 1];
+    const was = parseTimbres(myRecord())[n - 1];
     const usable = 'status' in changes ? was.status === 0 || was.status === OFF : selectable(was, globalChannel());
     if (!usable) { render(); return; }
     const next = { ...was };
@@ -401,8 +402,9 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
       next[field] = clampField(next, field, Math.round(value));
       if (next[field] !== was[field]) changed[field] = next[field];
     }
-    if (Object.keys(changed).length) {
-      const e = entry();
+    const e = entry();
+    // While Original shows, any edit switches to My version and sends it, even one equal to what My version has.
+    if (Object.keys(changed).length || e?.use !== 'mine') {
       let overrides = e?.overrides ?? {};
       for (const [field, value] of Object.entries(changed)) overrides = setOverride(overrides, n, field, value);
       setData(setLayer(getData(), id, { ...e, base: state.record, overrides, use: 'mine' }));
@@ -421,8 +423,9 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     while (state.pending) {
       const job = state.pending;
       state.pending = null;
-      // Ordering guard: only while its Combination is still the one selected and shown, and nothing else is talking.
-      if (selection.current !== job.id || state.id !== job.id || !state.record || locked() || !midi) continue;
+      // Ordering guard: only while its Combination is still the one selected (or being selected) and shown, and
+      // nothing else is talking. `pending` is set before a select awaits the port, so no 49 lands after its PC.
+      if ((selection.pending ?? selection.current) !== job.id || state.id !== job.id || !state.record || locked() || !midi) continue;
       state.sending = true;
       const result = await sendLive(midi, midi.channel, applyOverrides(state.record, job.overrides));
       state.sending = false;
@@ -532,7 +535,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   volume.addEventListener('input', () => edit(state.selected, { volume: volume.value }));
   volume.addEventListener('change', () => edit(state.selected, { volume: volume.value }, { final: true }));
   const octave = step => {
-    const t = state.record && parseTimbres(shownRecord())[state.selected - 1];
+    const t = state.record && parseTimbres(myRecord())[state.selected - 1];   // steps from My version, as edit() does
     if (t) edit(state.selected, { transpose: t.transpose + step }, { final: true });
   };
   octDown.addEventListener('click', () => octave(-12));
