@@ -54,6 +54,14 @@ Mode byte: `00` = Combination, `06` = Global (both observed). Panel buttons: [IN
 Procedure that worked: [GLOBAL] → [MENU] → [F2] → [F8] (page 2.1 MIDI) → ◄×4 ▼×6 ►×1 (cursor on "Exclusive") →
 VALUE dial one click right → [REC/WRITE] → [F8] (Update Global Setting) → power cycle.
 
+**Full backup done 2026-12-19** with `tools/korg_backup.py` (read-only dump requests) into `backups/` (gitignored):
+3 combination banks, 4 program banks, global, drum kits, arpeggio patterns, sequencer: all complete, sizes match
+Korg's MIDI Implementation. `names.txt` lists the real names. **Only 42 of 384 combinations still have their factory
+name** (A: 29, B: 0, C: 13), so the app's factory list is mostly wrong for this Korg.
+
+Windows note: python-rtmidi drops SysEx over ~1 KB, so the backup reads MIDI input through `tools/winmm_sysex_in.py`
+(winmm.dll via ctypes, 64 KB buffers). Web MIDI in Edge is not affected by that limit (untested).
+
 The "Not working" findings below were made **before** this change.
 
 ### Not working (before Enable Exclusive was turned on)
@@ -139,5 +147,7 @@ Ways to get there:
 | `web/` | The browser app (Web MIDI): `index.html`, `js/`, `css/`, `data/combis.js` |
 | `tools/gen_combis.py` | Regenerates `web/data/combis.js` from the Voice Name List PDF |
 | `tools/serve.py` | Local web server used by `start.bat` |
+| `tools/korg_backup.py` | Read-only full SysEx backup of the Korg into `backups/<date_time>/` (+ `names.txt`) |
+| `tools/winmm_sysex_in.py` | Windows MIDI input for large SysEx (used by the backup) |
 | `tests/` | Automated tests: `npm test` (unit + browser UI with a fake MIDI port) |
 | `docs/superpowers/` | Design spec and build plan |

@@ -15,3 +15,6 @@ Le_VoiceNameList*.pdf
 
 # Local agent workspace
 .superpowers/
+
+# Korg backups (personal sound data) - never publish
+backups/
