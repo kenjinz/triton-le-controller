@@ -6,6 +6,7 @@ import { BANKS, parseCombiId } from '../korg.js';
 import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced, isMine } from '../nav.js';
 import { setRename, toggleFavourite, exportData, importData, setKorgCategories, setKorgBank } from '../store.js';
 import { syncNames } from '../korg-sync.js';
+import { openContextMenu } from './context-menu.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad2 = n => String(n).padStart(2, '0');
@@ -32,7 +33,7 @@ function el(tag, props = {}, ...children) {
 }
 
 export function mountCombiPanel(root, { combis, getData, setData, selection, midi = null, sysex = false,
-  onLayersChanged = () => {} }) {
+  onLayersChanged = () => {}, player = null }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const state = {
     bank: parseCombiId(getData().lastSelected)?.bank ?? 'A',
@@ -309,6 +310,18 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     if (btn.classList.contains('pick')) { state.focused = id; select(id); }
     else if (btn.classList.contains('star')) { setData(toggleFavourite(getData(), id)); render(); focusCell(id); }
     else if (btn.classList.contains('edit')) startRename(id);
+  });
+  // Right-click (or the Menu key) on a combination: play it from the PC, or just select it.
+  grid.addEventListener('contextmenu', e => {
+    const pick = e.target.closest('.pick');
+    if (!pick || state.editing) return;
+    const id = pick.dataset.id;
+    openContextMenu(e, [
+      { label: `▶  Play ${id} – hear it on the PC`, className: 'menu-play', disabled: !player,
+        action: async () => { state.focused = id; player.open(); await select(id); } },
+      { label: `Select ${id} on the Korg`, action: () => { state.focused = id; select(id); } },
+      { label: 'Rename…', action: () => startRename(id) },
+    ]);
   });
   grid.addEventListener('dblclick', e => {
     const pick = e.target.closest('button.pick');

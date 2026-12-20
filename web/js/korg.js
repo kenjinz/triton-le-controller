@@ -49,6 +49,11 @@ export function noteMessages(channel, note, velocity) {
   return [[0x90 | ch, note, velocity], [0x80 | ch, note, 0x40]];
 }
 
+// Damper pedal (CC#64): 127 = held, 0 = released.
+export function sustainMessage(channel, on) {
+  return [0xB0 | statusChannel(channel), 64, on ? 127 : 0];
+}
+
 export function panicMessages(channel) {
   const ch = statusChannel(channel);
   return [[0xB0 | ch, 120, 0], [0xB0 | ch, 123, 0]];

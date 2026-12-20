@@ -10,7 +10,8 @@
   const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
   const L = s => document.querySelector('#listen-root ' + s);
   try {
-    const { mountListenPanel, playingLabel } = await import('/web/js/ui/listen-panel.js');
+    const { mountListenPanel } = await import('/web/js/ui/listen-panel.js');
+    const { playingLabel } = await import('/web/js/now-playing.js');
     const { defaultData } = await import('/web/js/store.js');
 
     // ---------------------------------------------------------------- fakes
@@ -50,7 +51,10 @@
     check('playingLabel: program in Program mode', playingLabel({ ...selection, mode: 'program', currentProgram: { bank: 'B', number: 36 } }, data, combis) === 'Program B036');
 
     // ---------------------------------------------------------------- panel
-    const panel = mountListenPanel(document.getElementById('listen-root'), { combis, getData, setData, midi, selection, audio });
+    const { createAudioInput } = await import('/web/js/audio/audio-input.js');
+    const audioInput = createAudioInput({ getData, setData, supported: true, list: audio.list, open: audio.open });
+    const panel = mountListenPanel(document.getElementById('listen-root'),
+      { combis, getData, setData, midi, selection, audioInput, fetchFn: (...a) => audio.fetch(...a) });
     await wait();
     check('before turning on: no meters, record buttons off', L('.meters').hidden && L('.listen-play').disabled && L('.listen-free').disabled);
     check('QUAD-CAPTURE preselected in the input list', L('.listen-input').value === 'qc', L('.listen-input').value);

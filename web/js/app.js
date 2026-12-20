@@ -9,6 +9,8 @@ import { mountSongPanel } from './ui/song-panel.js';
 import { mountLayerPanel } from './ui/layer-panel.js';
 import { mountProgramPanel } from './ui/program-panel.js';
 import { mountListenPanel } from './ui/listen-panel.js';
+import { createAudioInput } from './audio/audio-input.js';
+import { createPlayer } from './ui/player.js';
 import { createNamesReader } from './program-names.js';
 
 const STATUS_TEXT = {
@@ -30,6 +32,7 @@ const channelSelect = document.getElementById('channel-select');
 const statusEl = document.getElementById('status');
 const panicBtn = document.getElementById('panic');
 const noticeEl = document.getElementById('notice');
+const playBtn = document.getElementById('play-toggle');
 
 function showStatus(status) {
   statusEl.dataset.status = status;
@@ -96,7 +99,10 @@ async function start() {
   // The Layers switch and Discard change which Combinations play my version: the ✎ marks elsewhere follow.
   const onLayersChanged = () => { panels.combis?.refresh(); panels.songs?.refresh(); };
   const namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData });
-  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader };
+  const audioInput = createAudioInput({ getData, setData });
+  const player = createPlayer(document.body, { combis: COMBIS, getData, midi, selection, audioInput });
+  playBtn?.addEventListener('click', () => player.toggle());
+  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader, audioInput, player };
   panels.combis = mountCombiPanel(views.combis, deps);
   panels.programs = mountProgramPanel(views.programs, deps);
   panels.songs = mountSongPanel(views.songs, deps);

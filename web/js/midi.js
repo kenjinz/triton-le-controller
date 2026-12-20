@@ -2,7 +2,7 @@
 // from every MIDI input (the Korg's MIDI OUT, or a USB MIDI foot controller) for the footswitch feature.
 // The MIDIAccess object is injected so this can be unit-tested with a fake.
 
-import { selectCombiMessages, selectProgramMessages, panicMessages } from './korg.js';
+import { selectCombiMessages, selectProgramMessages, panicMessages, noteMessages, sustainMessage } from './korg.js';
 
 const PORT_KEYWORD = 'QUAD-CAPTURE';
 
@@ -117,6 +117,19 @@ export class MidiController {
 
   panic() {
     return this.#sendAll(panicMessages(this.#channel));
+  }
+
+  // Playing from the app (on-screen piano, PC keys). Resolve true when the bytes went out.
+  noteOn(note, velocity = 100) {
+    return this.#sendAll([noteMessages(this.#channel, note, velocity)[0]]);
+  }
+
+  noteOff(note) {
+    return this.#sendAll([noteMessages(this.#channel, note, 1)[1]]);
+  }
+
+  sustain(on) {
+    return this.#sendAll([sustainMessage(this.#channel, on)]);
   }
 
   sendSysex(bytes) {

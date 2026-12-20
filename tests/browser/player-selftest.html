@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- Player self-test: first the player alone (fake MIDI, fake audio input), then the real app with a fake Web MIDI
+     port and a simulated Korg: right-click menus, the header Play button. Run by tests/ui.test.js -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-programs" class="tab" type="button" data-view="programs">Programs</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<output id="notice" class="notice"></output><output id="status" class="status"></output><button id="play-toggle" class="play-toggle" type="button">Play</button><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<main><section id="panel-root"></section><section id="programs-root" hidden></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main>
+<div id="solo-host"></div><input id="typing" type="text"><pre id="result">RUNNING</pre>
+<script>
+  localStorage.clear();
+  window.SENT = [];
+  const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
+    send: b => {
+      window.SENT.push([...b].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const reply = b[0] === 0xF0 && window.KORG_REPLY?.([...b]);
+      if (reply) setTimeout(() => window.MIDI_IN(reply), 1);
+    } };
+  window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
+  window.ACCESS = { outputs: new Map([['q', port]]), inputs: new Map([['in', window.INPUT]]), onstatechange: null };
+  navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
+  // The real app's audio input: refused, like a user saying no (real capture is checked in listen-capture-selftest).
+  Object.defineProperty(navigator, 'mediaDevices', { value: {
+    getUserMedia: () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' })),
+    enumerateDevices: () => Promise.resolve([]), addEventListener() {},
+  } });
+</script>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const key = (type, code, opts = {}) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true, ...opts }));
+  const pointer = (target, type, el) => {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height * 0.85;   // low on the key: white keys win over black ones
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, isPrimary: true }));
+  };
+  try {
+    // ================================================================ the player alone
+    const { createPlayer } = await import('/web/js/ui/player.js');
+    const { defaultData } = await import('/web/js/store.js');
+    let data = defaultData();
+    const calls = [];
+    const midi = { channel: 4, noteOn: (n, v) => calls.push(`on ${n} ${v}`), noteOff: n => calls.push(`off ${n}`),
+      sustain: on => calls.push(`sustain ${on}`) };
+    const subs = [];
+    const selection = { current: 'A001', currentProgram: null, mode: 'combi', subscribe: fn => subs.push(fn) };
+    const audioListeners = [];
+    const audioInput = { supported: true, on: false, monitoring: false, opening: false, error: '', opened: 0,
+      async open() { this.opened++; this.on = true; audioListeners.forEach(f => f()); return true; },
+      setMonitor(on) { this.monitoring = on; audioListeners.forEach(f => f()); },
+      subscribe: fn => audioListeners.push(fn), onPeaks() {} };
+    const combis = [{ id: 'A001', bank: 'A', name: 'Piano Pad', category: 'Keyboard' }];
+    const player = createPlayer($('#solo-host'), { combis, getData: () => data, midi, selection, audioInput });
+    const P = s => player.root.querySelector(s);
+    const pk = n => P(`.pkey[data-note="${n}"]`);
+
+    check('closed at start', player.root.hidden && !player.isOpen);
+    key('keydown', 'KeyA'); key('keyup', 'KeyA');
+    check('closed: PC keys play nothing', calls.length === 0, calls.join());
+    await player.open(); await wait();
+    check('open: shown, audio input opened, sound through the PC', !player.root.hidden && audioInput.opened === 1 && audioInput.monitoring);
+    check('title names the current sound', P('.player-sound').textContent === 'A001 Piano Pad', P('.player-sound').textContent);
+    check('61 keys C2–C7, letters on the home row', player.root.querySelectorAll('.pkey').length === 61
+      && pk(60).querySelector('.key-letter')?.textContent === 'A' && pk(61).querySelector('.key-letter')?.textContent === 'W');
+    check('sound line says where the sound comes from', P('.player-audio').textContent.includes('PC speakers') && P('.player-hear').hidden);
+
+    const keys = P('.piano-keys');
+    pointer(keys, 'pointerdown', pk(60));
+    check('mouse down on C4: note on 60 at velocity 100, key lit', calls.at(-1) === 'on 60 100' && pk(60).classList.contains('down'), calls.join());
+    pointer(keys, 'pointermove', pk(62));
+    check('drag to D4: C4 off, D4 on', calls.slice(-2).join() === 'off 60,on 62 100', calls.join());
+    pointer(keys, 'pointerup', pk(62));
+    check('mouse up: D4 off, nothing lit', calls.at(-1) === 'off 62' && !player.root.querySelector('.pkey.down'));
+
+    calls.length = 0;
+    key('keydown', 'KeyA'); key('keydown', 'KeyA', { repeat: true }); key('keydown', 'KeyW');
+    check('PC keys: A = C4, W = C#4, auto-repeat ignored', calls.join() === 'on 60 100,on 61 100', calls.join());
+    key('keydown', 'KeyX');
+    check('X: octave up (label C5, letters move)', P('.player-oct').textContent === 'C5' && pk(72).querySelector('.key-letter')?.textContent === 'A');
+    key('keyup', 'KeyA');
+    check('key held across an octave change releases the note it started', calls.at(-1) === 'off 60', calls.join());
+    key('keyup', 'KeyW');
+    key('keydown', 'KeyV'); key('keydown', 'KeyA'); key('keyup', 'KeyA');
+    check('V harder, then A plays C5 at 115', calls.slice(-2).join() === 'on 72 115,off 72', calls.join());
+    key('keydown', 'KeyZ'); key('keydown', 'KeyC'); key('keydown', 'KeyC');
+
+    const both = calls.length;
+    key('keydown', 'KeyA'); pointer(keys, 'pointerdown', pk(60));
+    key('keyup', 'KeyA');
+    check('same note from mouse and key: one note on, still held after the key lifts', calls.length === both + 1 && pk(60).classList.contains('down'), calls.slice(both).join());
+    pointer(keys, 'pointerup', pk(60));
+    check('... and off when the mouse lifts too, at the softer velocity', calls.slice(both).join() === 'on 60 80,off 60', calls.slice(both).join());
+
+    $('#typing').focus(); calls.length = 0;
+    $('#typing').dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA', key: 'a', bubbles: true }));
+    check('typing in a text box plays nothing', calls.length === 0);
+    $('#typing').blur();
+
+    P('.player-sustain').click();
+    key('keydown', 'KeyS');
+    check('sustain button sends CC64 on', calls.join() === 'sustain true,on 62 80', calls.join());
+    key('keydown', 'Escape'); await wait();
+    check('Esc closes: held note off, sustain off, monitor off again', player.root.hidden && calls.includes('off 62')
+      && calls.at(-1) === 'sustain false' && !audioInput.monitoring, calls.join());
+
+    audioInput.monitoring = true;   // the owner turned monitoring on elsewhere: closing must leave it on
+    await player.open(); player.close();
+    check('closing leaves monitoring alone when the player did not turn it on', audioInput.monitoring === true);
+
+    // ================================================================ the real app
+    const fake = await import('/tests/helpers/fake-korg.js');
+    window.KORG_REPLY = b => fake.korgReply(b, {});
+    await import('/web/js/app.js');
+    await wait(200);
+    SENT.length = 0;
+    const appPlayer = () => [...document.querySelectorAll('body > .player')].at(-1);
+    check('app adds a hidden player', appPlayer() && appPlayer().hidden);
+
+    const tile = $('#panel-root .pick[data-id="A001"]');
+    tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+    await wait();
+    const menu = $('.context-menu');
+    const items = menu ? [...menu.querySelectorAll('button')].map(b => b.textContent) : [];
+    check('right-click a combination: menu with Play, Select, Rename', items.length === 3 && items[0].includes('Play A001')
+      && items[1].includes('Select A001') && items[2].startsWith('Rename'), items.join(' | '));
+    check('menu takes focus on Play', document.activeElement === menu?.querySelector('.menu-play'));
+    menu.querySelector('.menu-play').click(); await wait(100);
+    check('Play: menu gone, player shown, the combination selected', !$('.context-menu') && !appPlayer().hidden
+      && SENT.includes('c3 01'), JSON.stringify(SENT));
+    check('player title follows the selection', appPlayer().querySelector('.player-sound').textContent.startsWith('A001'),
+      appPlayer().querySelector('.player-sound').textContent);
+    check('audio refused: the player says how to allow it, and offers to try again', appPlayer().querySelector('.player-audio').textContent.startsWith('Audio permission was refused')
+      && !appPlayer().querySelector('.player-hear').hidden, appPlayer().querySelector('.player-audio').textContent);
+    SENT.length = 0;
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', key: 'd', bubbles: true, cancelable: true }));
+    await wait();
+    check('PC key D plays E4 on channel 4 through the real MIDI port', SENT.join() === '93 40 64,83 40 40', SENT.join());
+    SENT.length = 0;
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', key: '2', bubbles: true, cancelable: true })); await wait();
+    check('keys the player does not use still reach the tabs (2 = bank B)', $('#panel-root .bank[data-bank="B"]').classList.contains('active'));
+    check('... and keys it uses do not (D sent no combination change)', !SENT.some(m => m.startsWith('c3')), SENT.join());
+    $('#panel-root .bank[data-bank="A"]').click(); await wait();
+    $('#play-toggle').click(); await wait();
+    check('header Play button closes it', appPlayer().hidden);
+    $('#play-toggle').click(); await wait();
+    check('... and opens it', !appPlayer().hidden);
+    $('#play-toggle').click();
+
+    const tile2 = $('#panel-root .pick[data-id="A001"]');
+    tile2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+    await wait();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    check('a click elsewhere closes the menu', !$('.context-menu'));
+    tile2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+    await wait();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check('Esc closes the menu', !$('.context-menu'));
+
+    $('#tab-programs').click(); await wait();
+    SENT.length = 0;
+    const prog = $('#programs-root .prog[data-id="A005"]');
+    prog.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }));
+    await wait();
+    check('right-click a program: Play and Select', [...$('.context-menu').querySelectorAll('button')].map(b => b.textContent).join(' | ').includes('Play A005'));
+    $('.context-menu .menu-play').click(); await wait(150);
+    check('Play a program: Program mode, then A005, player open', SENT.includes('f0 42 33 63 4e 02 f7') && SENT.includes('c3 05')
+      && !appPlayer().hidden && appPlayer().querySelector('.player-sound').textContent.startsWith('Program A005'), JSON.stringify(SENT));
+  } catch (e) {
+    check('no exception', false, e.stack || String(e));
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  document.getElementById('result').textContent = lines.join('\n');
+</script>
+</body></html>

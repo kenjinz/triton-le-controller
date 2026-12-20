@@ -264,3 +264,12 @@ test('sendTimed passes Web MIDI timestamps relative to now; other sends stay unt
   await midi.panic();
   assert.equal(stamps[2], undefined);
 });
+
+test('noteOn / noteOff / sustain go out on the channel', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  assert.equal(await midi.noteOn(60, 90), true);
+  assert.equal(await midi.noteOff(60), true);
+  assert.equal(await midi.sustain(true), true);
+  assert.deepEqual(port.sent, [[0x93, 60, 90], [0x83, 60, 0x40], [0xB3, 64, 127]]);
+});

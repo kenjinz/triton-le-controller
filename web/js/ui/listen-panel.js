@@ -1,16 +1,14 @@
 // Listen tab: hear and record the Korg on the PC. The Korg's audio comes in through the QUAD-CAPTURE's inputs (two
 // cables from OUTPUT L/MONO and R); the app plays a fixed test phrase over MIDI and records it, or records while the
 // owner plays. Recordings show a waveform and levels, play back here, and are saved to recordings/ for analysis.
-// Shape: mountListenPanel(root, { combis, getData, setData, midi, selection }) -> { refresh() }.
+// Shape: mountListenPanel(root, { combis, getData, setData, midi, selection, audioInput }) -> { refresh() }.
 
-import { PROGRAM_BANKS } from '../korg.js';
-import { displayName } from '../nav.js';
-import { programLabel } from '../layers.js';
+import { playingLabel } from '../now-playing.js';
 import {
   PHRASES, PRE_ROLL_MS, phraseEvents, phraseDuration, encodeWav, levels, levelVerdict, recordingFileName,
-  waveformColumns, pickAudioInput,
+  waveformColumns,
 } from '../audio/sound.js';
-import { audioSupported, listAudioInputs, openCapture, saveToServer } from '../audio/recorder.js';
+import { saveToServer } from '../audio/recorder.js';
 
 const FREE_MS = 10_000;
 const WIRING = 'Connect the Korg\'s OUTPUT L/MONO and R to the QUAD-CAPTURE inputs 1 and 2 (line level, gain knobs low). '
@@ -29,25 +27,9 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-// What the Korg plays as far as this session knows: "A001 Piano Pad", "Program B036 Slow Choir ST", or null.
-export function playingLabel(selection, data, combis) {
-  if (selection.mode === 'program' && selection.currentProgram) {
-    const { bank, number } = selection.currentProgram;
-    return `Program ${programLabel(PROGRAM_BANKS.indexOf(bank), number, data.programs)}`;
-  }
-  if (selection.current) {
-    const combi = combis.find(c => c.id === selection.current);
-    return combi ? `${combi.id} ${displayName(combi, data)}` : selection.current;
-  }
-  return null;
-}
-
-export function mountListenPanel(root, { combis, getData, setData, midi = null, selection, audio = {} }) {
-  const md = audio.mediaDevices ?? globalThis.navigator?.mediaDevices;
-  const supported = audio.supported ?? audioSupported(md);
-  const open = audio.open ?? openCapture;
-  const list = audio.list ?? listAudioInputs;
-  const state = { capture: null, opening: false, busy: null, recordings: [], status: '', error: false };
+export function mountListenPanel(root, { combis, getData, setData, midi = null, selection, audioInput, fetchFn }) {
+  const supported = audioInput.supported;
+  const state = { busy: null, recordings: [], status: '', error: false };
 
   // ---------------------------------------------------------------- static structure
   const lcdName = el('span', { className: 'listen-now' });
@@ -91,29 +73,32 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
     const now = label();
     lcdName.textContent = now ? `Recording from ${now}` : 'Pick a Combination or Program, then record it here';
     lcd.classList.toggle('empty', !now);
-    const on = Boolean(state.capture);
+    const on = audioInput.on;
     connectBtn.hidden = on || !supported;
-    connectBtn.disabled = state.opening;
+    connectBtn.disabled = audioInput.opening;
     meters.hidden = !on;
     monitor.hidden = !on;
-    monitorBox.checked = Boolean(state.capture?.monitoring);
-    inputSelect.disabled = !supported || state.opening || Boolean(state.busy);
+    monitorBox.checked = audioInput.monitoring;
+    renderInputs();
+    inputSelect.disabled = !supported || audioInput.opening || Boolean(state.busy);
     phraseSelect.value = getData().listen.phrase;
     playRecord.disabled = !on || Boolean(state.busy) || !midi;
     freeRecord.disabled = !on || Boolean(state.busy);
     stopBtn.hidden = !state.busy;
-    status.textContent = !supported ? NO_AUDIO : state.status;
-    status.classList.toggle('error', !supported || state.error);
+    const text = !supported ? NO_AUDIO : audioInput.error || state.status;
+    status.textContent = text;
+    status.classList.toggle('error', !supported || Boolean(audioInput.error) || state.error);
   }
 
-  async function renderInputs() {
-    if (!supported) return;
-    const inputs = await list(md).catch(() => []);
-    const saved = getData().listen.input;
-    const pick = pickAudioInput(inputs, state.capture ? state.capture.deviceId : saved);
-    inputSelect.replaceChildren(...inputs.map((d, i) => new Option(d.label || `Audio input ${i + 1}`, d.deviceId)));
-    if (!inputs.length) inputSelect.add(new Option('No audio inputs', ''));
-    inputSelect.value = pick?.deviceId ?? '';
+  function renderInputs() {
+    const { inputs } = audioInput;
+    const key = inputs.map(d => d.deviceId + d.label).join('|');
+    if (inputSelect.dataset.key !== key) {
+      inputSelect.replaceChildren(...inputs.map((d, i) => new Option(d.label || `Audio input ${i + 1}`, d.deviceId)));
+      if (!inputs.length) inputSelect.add(new Option('No audio inputs', ''));
+      inputSelect.dataset.key = key;
+    }
+    inputSelect.value = audioInput.selectedId ?? '';
   }
 
   function showPeaks([l, r]) {
@@ -125,40 +110,18 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
   }
 
   // ---------------------------------------------------------------- audio input
-  async function connect(deviceId = inputSelect.value || getData().listen.input) {
-    if (!supported || state.opening) return;
-    state.opening = true;
+  async function connect() {
+    if (!supported) return;
     setStatus('Turning on the audio input…');
-    const wasMonitoring = Boolean(state.capture?.monitoring);
-    await state.capture?.close();
-    state.capture = null;
-    try {
-      const capture = await open(deviceId, { md, Context: audio.Context, onPeaks: showPeaks });
-      capture.deviceId = deviceId;
-      state.capture = capture;
-      await renderInputs();   // labels appear once permission is granted
-      const chosen = inputSelect.value;
-      if (chosen && chosen !== deviceId && !getData().listen.input) {
-        // First time: permission revealed the QUAD-CAPTURE's name; reopen on it.
-        state.opening = false;
-        return connect(chosen);
-      }
-      setData({ ...getData(), listen: { ...getData().listen, input: deviceId || chosen || null } });
-      if (wasMonitoring) capture.setMonitor(true);
-      setStatus(`Listening on ${capture.label || 'the audio input'} (${capture.sampleRate} Hz).`);
-    } catch (e) {
-      const denied = e?.name === 'NotAllowedError';
-      setStatus(denied ? 'Audio permission was refused. Allow the microphone for this page (icon left of the address bar), then try again.'
-        : `Could not open the audio input: ${e?.message ?? e}`, true);
-    } finally {
-      state.opening = false;
-      render();
-    }
+    if (await audioInput.open()) {
+      const c = audioInput.capture;
+      setStatus(`Listening on ${c.label || 'the audio input'} (${c.sampleRate} Hz).`);
+    } else setStatus('');
   }
 
   // ---------------------------------------------------------------- recording
   async function record(kind) {
-    const capture = state.capture;
+    const capture = audioInput.capture;
     if (!capture || state.busy) return;
     const phraseKey = kind === 'phrase' ? getData().listen.phrase : 'free';
     const ms = kind === 'phrase' ? phraseDuration(phraseKey) : FREE_MS;
@@ -192,13 +155,13 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
       sound: soundLabel, phrase: phraseKey, phraseLabel: PHRASES[phraseKey]?.label ?? 'Owner played (10 s)',
       kind, recordedAt: when.toISOString(), sampleRate, seconds: channels[0].length / sampleRate,
       preRollMs: kind === 'phrase' ? PRE_ROLL_MS : 0, midiChannel: midi?.channel ?? null,
-      peakDb: lv.peakDb, rmsDb: lv.rmsDb, level: verdict.kind, input: state.capture?.label ?? '',
+      peakDb: lv.peakDb, rmsDb: lv.rmsDb, level: verdict.kind, input: audioInput.capture?.label ?? '',
     };
     const entry = { fileName, url, channels, meta, verdict, saved: null };
     state.recordings.unshift(entry);
     setStatus(verdict.text, verdict.kind !== 'ok');
     renderList();
-    entry.saved = await saveToServer(fileName, bytes, meta, audio.fetch);
+    entry.saved = await saveToServer(fileName, bytes, meta, fetchFn);
     renderList();
   }
 
@@ -233,18 +196,15 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
 
   // ---------------------------------------------------------------- events
   connectBtn.addEventListener('click', () => connect());
-  inputSelect.addEventListener('change', () => {
-    setData({ ...getData(), listen: { ...getData().listen, input: inputSelect.value || null } });
-    if (state.capture) connect(inputSelect.value);
-  });
-  monitorBox.addEventListener('change', () => { state.capture?.setMonitor(monitorBox.checked); render(); });
+  inputSelect.addEventListener('change', () => audioInput.choose(inputSelect.value));
+  monitorBox.addEventListener('change', () => audioInput.setMonitor(monitorBox.checked));
   phraseSelect.addEventListener('change', () => {
     setData({ ...getData(), listen: { ...getData().listen, phrase: phraseSelect.value } });
   });
   playRecord.addEventListener('click', () => record('phrase'));
   freeRecord.addEventListener('click', () => record('free'));
   stopBtn.addEventListener('click', async () => {
-    state.capture?.cancel();
+    audioInput.capture?.cancel();
     if (state.busy === 'phrase' && midi) {
       // Notes already handed to the browser with a time stamp would still play: drop them, end what sounds, and
       // once more after the phrase's length in case this browser can't drop them.
@@ -253,10 +213,10 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
       setTimeout(() => midi.panic(), phraseDuration(getData().listen.phrase));
     }
   });
-  md?.addEventListener?.('devicechange', () => renderInputs());
-
+  audioInput.onPeaks(showPeaks);
+  audioInput.subscribe(render);
   selection.subscribe(render);
-  renderInputs();
+  audioInput.refreshInputs();
   render();
-  return { refresh: () => { render(); if (!state.capture) renderInputs(); } };
+  return { refresh: () => { render(); if (!audioInput.on) audioInput.refreshInputs(); } };
 }

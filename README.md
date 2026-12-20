@@ -25,6 +25,11 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
   any Combination (Combinations, Songs, footswitch, Layers) switches back to Combination mode by itself.
   **Read sound names from Korg** reads the Program names once (about 1½ minutes); the names are shared with the Layers
   tab, where the button shows whenever names are missing.
+- **Play from the PC and hear it on the PC**: right-click any Combination or Program → **Play**, or press **🎹 Play** in
+  the header. A dock with a 61-key piano opens: click or drag on the keys, or use the PC keyboard (A S D F G H J K L ;
+  = white keys from C4, W E T Y U O P = black keys, Z / X octave, C / V softer / harder, Esc closes), plus velocity and
+  a Sustain button. The notes go to the keyboard over MIDI and its sound comes back through the QUAD-CAPTURE's inputs
+  to the PC's speakers (needs the two audio cables, see the Listen tab).
 - **Listen** tab: hear and record the keyboard on the PC. The keyboard's audio comes in through the QUAD-CAPTURE's
   inputs; **Play & record** plays a fixed test phrase on the current Combination or Program over MIDI and records it,
   **Record 10 s (I play)** records while you play. Each recording shows a waveform and levels, plays back in the page,
@@ -99,6 +104,15 @@ not confirm the mode change, the app says so and does not claim the sound is pla
 sends `4E 00` first. Nothing is written to the keyboard's memory. With no names read yet, press the big
 **Read sound names from Korg** button (about 1½ minutes, banks A–D, Enable Exclusive ON); **Read names again** refreshes them.
 The GM banks have no stored names and are not listed.
+
+## Playing from the PC
+
+The sound always comes from the keyboard itself (MIDI carries no audio); the app only routes it back to the PC. With
+the audio cables in (see below), right-click a tile → **Play**, or press **🎹 Play**. The first time, Edge asks for
+the microphone: allow it (it is the QUAD-CAPTURE input). The dock's sound line shows *Korg → QUAD-CAPTURE → PC
+speakers* and a level meter while it works. Closing the dock (× or Esc) lifts every held note and the sustain pedal,
+and turns the PC playback off again if the dock turned it on. Expect a small delay (tens of milliseconds) between a
+key and its sound on the PC; the QUAD-CAPTURE's headphone output has none.
 
 ## Listen tab
 

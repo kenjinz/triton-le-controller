@@ -56,6 +56,7 @@ const PAGES = [
   { page: 'layers-selftest.html', min: 15 },
   { page: 'programs-selftest.html', min: 8 },
   { page: 'listen-selftest.html', min: 20 },
+  { page: 'player-selftest.html', min: 30 },
   { page: 'listen-capture-selftest.html', min: 4, realTime: true },
 ];
 
