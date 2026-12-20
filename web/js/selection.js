@@ -11,6 +11,7 @@ import { liveReply, NO_REPLY } from './korg-live.js';
 const SWITCH_MS = 2000;   // a mode change counts only when the Korg answers 23 within this
 const PROBE_MS = 500;     // mode unknown: a short try, so a Korg that never answers SysEx costs little
 const MODES = { 0x00: 'combi', 0x02: 'program' };
+const NOT_ANSWERING = 'The Korg does not answer (check Enable Exclusive and the MIDI OUT cable).';
 
 export function createSelection({ getMidi, getData, setData, sysex = false, setNotice = () => {} }) {
   const listeners = new Set();
@@ -66,7 +67,8 @@ export function createSelection({ getMidi, getData, setData, sysex = false, setN
       const done = ok => { if (seq === this.seq) this.pending = null; return ok; };
       const midi = getMidi();
       if (!midi) return done(false);
-      if (sysex && this.mode !== 'combi' && !modeUnsupported) {
+      // In doubt (a mode change went out unanswered) always switches back, even for a Korg judged silent.
+      if (sysex && (inDoubt || (this.mode !== 'combi' && !modeUnsupported))) {
         const known = this.mode === 'program' || inDoubt;   // the Korg answers SysEx and may be in Program mode
         const r = await switchMode(midi, 'combi', known ? SWITCH_MS : PROBE_MS);
         if (!r.sent) return done(false);   // the header status explains why
@@ -111,6 +113,12 @@ export function createSelection({ getMidi, getData, setData, sysex = false, setN
       const done = ok => { if (seq === this.seq) this.pending = null; return ok; };
       const midi = getMidi();
       if (!midi) return done(false);
+      if (modeUnsupported && !inDoubt) {
+        // The Korg never answered: ask once more before sending a 4E 02 it might obey without telling us.
+        await this.checkMode();
+        if (seq !== this.seq) return false;
+        if (modeUnsupported) { setNotice(NOT_ANSWERING); return done(false); }
+      }
       if (this.mode !== 'program') {
         const r = await switchMode(midi, 'program', SWITCH_MS);
         if (!r.sent) return done(false);
@@ -141,9 +149,9 @@ export function createSelection({ getMidi, getData, setData, sysex = false, setN
       const mode = bytes ? MODES[parseKorgReply(bytes, channel).body[0]] ?? null : null;
       if (version === v) {   // no mode change went out meanwhile
         setMode(mode);
-        if (mode) modeUnsupported = false;
+        if (mode) { modeUnsupported = false; inDoubt = false; }
       }
-      return mode;
+      return this.mode;
     },
 
     subscribe(fn) { listeners.add(fn); },

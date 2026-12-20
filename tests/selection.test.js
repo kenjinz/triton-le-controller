@@ -14,7 +14,8 @@ function setup({ answer = true, sysex = true, data: initial = {}, refuseBack = f
   const port = { id: 'q', name: 'QUAD-CAPTURE', send(bytes) {
     sent.push(hex(bytes));
     const back = bytes[0] === 0xF0 && bytes[4] === 0x4E && bytes[5] === 0x00;   // refuseBack: only 4E 00 is refused
-    const reply = answer && bytes[0] === 0xF0 ? korgReply([...bytes], { ...korgOpts, refuseMode: korgOpts.refuseMode || (refuseBack && back) }) : null;
+    const answers = typeof answer === 'function' ? answer([...bytes]) : answer;   // a function picks what is answered
+    const reply = answers && bytes[0] === 0xF0 ? korgReply([...bytes], { ...korgOpts, refuseMode: korgOpts.refuseMode || (refuseBack && back) }) : null;
     if (reply) setTimeout(() => input.onmidimessage({ data: Uint8Array.from(reply) }), 1);
   } };
   const access = { outputs: new Map([['q', port]]), inputs: new Map([['in', input]]), onstatechange: null };
@@ -164,8 +165,9 @@ test('a program selection leaves lastSelected alone', async () => {
 });
 
 test('a program switch with no answer leaves no combination current', async () => {
-  const { selection, sent, calls } = setup({ answer: false });
-  await selection.select('A000');   // silent Korg: modeUnsupported, A000 current
+  const { selection, sent, calls } = setup({ answer: b => b[4] === 0x12 });   // answers 12, never 4E
+  await selection.checkMode();
+  await selection.select('A000');
   assert.equal(selection.current, 'A000');
   sent.length = 0;
   assert.equal(await selection.selectProgram('B', 36), false);
@@ -189,4 +191,55 @@ test('Program mode confirmed, switch back refused: no combination current', asyn
   assert.equal(selection.pending, null);
   assert.ok(!sent.some(m => m.startsWith('c3')), JSON.stringify(sent));
   assert.match(notices.at(-1), /^The Korg did not switch back to Combination mode: /);
+});
+
+test('a silent Korg: a program click sends no 4E 02, and combinations go on as before', async () => {
+  const { selection, sent, notices } = setup({ answer: false });
+  assert.equal(await selection.select('A000'), true);   // the probe finds the Korg silent
+  sent.length = 0;
+  assert.equal(await selection.selectProgram('B', 36), false);
+  assert.ok(!sent.some(m => m.includes(' 4e ')) && !sent.some(m => m.startsWith('c3')), JSON.stringify(sent));
+  assert.equal(notices.at(-1), 'The Korg does not answer (check Enable Exclusive and the MIDI OUT cable).');
+  sent.length = 0;
+  assert.equal(await selection.select('A001'), true);
+  assert.deepEqual(sent, ['b3 00 00', 'b3 20 00', 'c3 01']);
+});
+
+test('a Korg judged silent that may have left Combination mode gets 4E 00 before any Program Change', async () => {
+  let talks = false;   // silent at first; later it answers Mode Requests but never a Mode Change
+  const { selection, sent } = setup({ answer: b => talks && b[4] === 0x12 });
+  assert.equal(await selection.select('A000'), true);
+  talks = true;
+  assert.equal(await selection.selectProgram('B', 36), false);   // 4E 02 went out, no answer: may be in Program mode
+  assert.ok(sent.includes('f0 42 33 63 4e 02 f7'), JSON.stringify(sent));
+  sent.length = 0;
+  assert.equal(await selection.select('A001'), false);
+  assert.equal(sent[0], 'f0 42 33 63 4e 00 f7');
+  assert.ok(!sent.some(m => m.startsWith('c3')), JSON.stringify(sent));
+});
+
+test('a definite mode answer clears the doubt', async () => {
+  let talks = true;
+  const { selection, sent } = setup({ answer: b => talks || b[4] === 0x12 });
+  await selection.checkMode();
+  talks = false;
+  assert.equal(await selection.selectProgram('B', 36), false);   // no answer to 4E 02: in doubt
+  assert.equal(await selection.checkMode(), 'combi');            // the Korg says it stayed in Combination mode
+  sent.length = 0;
+  assert.equal(await selection.select('A001'), true);
+  assert.deepEqual(sent, ['b3 00 00', 'b3 20 00', 'c3 01']);
+});
+
+test('a combination superseded during its own 4E 00 wait sends no Program Change and no 49', async () => {
+  const { selection, sent } = setup({ mode: 2,
+    data: { layers: { A000: { use: 'mine', base: fakeCombi('A', 0), overrides: {} } } } });
+  await selection.checkMode();
+  sent.length = 0;
+  const a = selection.select('A000');
+  const b = selection.select('A001');
+  assert.equal(await a, false);
+  assert.equal(await b, true);
+  assert.ok(!sent.includes('c3 00') && !sent.some(m => m.startsWith('f0 42 33 63 49')), JSON.stringify(sent.map(m => m.slice(0, 20))));
+  assert.equal(sent.at(-1), 'c3 01');
+  assert.equal(selection.current, 'A001');
 });
