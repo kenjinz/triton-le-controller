@@ -55,14 +55,16 @@ export class MidiController {
   }
 
   // Resolves with the first incoming SysEx message (F0 ... F7) for which match(bytes) is true, or null after
-  // timeoutMs. Several waits can be pending; SysEx goes only to them, never to the listen() listener.
+  // timeoutMs. Several waits can be pending; each SysEx message goes to the oldest one it matches only (so two waits
+  // for the same reply take two replies), never to the listen() listener.
   waitSysex(match, timeoutMs) {
     return new Promise(resolve => {
       const waiter = bytes => {
-        if (!match(bytes)) return;
+        if (!match(bytes)) return false;
         this.#sysexWaiters.delete(waiter);
         clearTimeout(timer);
         resolve(bytes);
+        return true;
       };
       const timer = setTimeout(() => { this.#sysexWaiters.delete(waiter); resolve(null); }, timeoutMs);
       this.#sysexWaiters.add(waiter);
@@ -76,7 +78,9 @@ export class MidiController {
       input.onmidimessage = e => {
         const bytes = [...e.data];
         if (!bytes.length) return;
-        if (bytes[0] === 0xF0) { for (const w of [...this.#sysexWaiters]) w(bytes); }
+        if (bytes[0] === 0xF0) {
+          for (const w of this.#sysexWaiters) if (w(bytes)) break;   // Set order = oldest first
+        }
         else if (bytes[0] < 0xF8) this.#listener?.(bytes);
       };
     }
@@ -102,8 +106,9 @@ export class MidiController {
   }
 
   // Both resolve to true only when the bytes went to an open port.
-  selectCombi(bank, number) {
-    return this.#sendAll(selectCombiMessages(this.#channel, bank, number));
+  // `after` messages go out in the same burst, so no other selection can land between the Program Change and them.
+  selectCombi(bank, number, after = []) {
+    return this.#sendAll([...selectCombiMessages(this.#channel, bank, number), ...after]);
   }
 
   panic() {

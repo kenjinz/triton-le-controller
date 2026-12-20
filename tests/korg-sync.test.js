@@ -99,3 +99,30 @@ test('a reply for a different bank is not taken for the requested one', async ()
   assert.match(result.error, /bank A/);
   assert.deepEqual(r.banks, {});
 });
+
+test('a single-combination 4D reply is not taken as a bank dump', async () => {
+  const { korgReply, fakeCombi } = await import('./helpers/fake-korg.js');
+  const { encode7 } = await import('../web/js/korg-sysex.js');
+  const waiters = new Set();
+  const deliver = bytes => { for (const w of [...waiters]) w(bytes); };
+  const midi = {
+    async sendSysex(bytes) {
+      const reply = korgReply(bytes);
+      // The Layers tab's read of A005 (kind 2, bank A) is answered just before bank A.
+      if (bytes[4] === 0x1D) setTimeout(() => deliver([0xF0, 0x42, 0x33, 0x63, 0x4D, 0x00, 0x20, 0x05, ...encode7(fakeCombi('A', 5)), 0xF7]), 1);
+      if (reply) setTimeout(() => deliver(reply), 2);
+      return true;
+    },
+    waitSysex(match, timeoutMs) {
+      return new Promise(resolve => {
+        const w = b => { if (match(b)) { waiters.delete(w); clearTimeout(t); resolve(b); } };
+        const t = setTimeout(() => { waiters.delete(w); resolve(null); }, timeoutMs);
+        waiters.add(w);
+      });
+    },
+  };
+  const r = recorder();
+  const result = await syncNames(midi, { channel: 4, banks: ['A'], timeouts: FAST, ...r.opts });
+  assert.deepEqual(result, { synced: ['A'], error: null });
+  assert.equal(r.banks.A.combis[5].name, 'A005 Test');
+});

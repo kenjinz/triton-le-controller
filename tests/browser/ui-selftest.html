@@ -2,8 +2,8 @@
 <!-- UI self-test: the real app with a fake Web MIDI port. Run automatically by tests/ui.test.js (npm test) -->
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
 <header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
-<output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
-<main><section id="panel-root"></section><section id="songs-root" hidden></section></main><pre id="result">RUNNING</pre>
+<output id="notice" class="notice"></output><output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<main><section id="panel-root"></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
 <script>
   localStorage.clear();
   window.SENT = [];
@@ -35,6 +35,9 @@
     window.KORG_REPLY = (await import('/tests/helpers/fake-korg.js')).korgReply;
     const { COMBIS } = await import('/web/data/combis.js');
     const factory = id => COMBIS.find(c => c.id === id);
+    const { fakeCombi } = await import('/tests/helpers/fake-korg.js');
+    localStorage.setItem('tritonle.v1', JSON.stringify({ version: 3,
+      layers: { A005: { base: fakeCombi('A', 5), overrides: { t1: { top: 71 } }, use: 'mine' } } }));
     await import('/web/js/app.js');
     await wait(200);
     check('status ready', $('#status').textContent === 'Ready', $('#status').textContent);
@@ -43,6 +46,25 @@
     $('.pick[data-id="A003"]').click(); await wait();
     check('click A003 sends verified bytes', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 03"]', JSON.stringify(SENT));
     check('LCD shows A003', lcd() === 'A003 Bass&WhirlySplit', lcd());
+    SENT.length = 0;
+
+    // ---------------------------------------------------------------- my version
+    check('A005 shows the mark, A004 does not', !!$('.pick[data-id="A005"] .mine-mark') && !$('.pick[data-id="A004"] .mine-mark'));
+    $('.pick[data-id="A005"]').click(); await wait();
+    check('my version: select, then one current-buffer dump, nothing else', SENT.length === 4
+      && JSON.stringify(SENT.slice(0, 3)) === '["b3 00 00","b3 20 00","c3 05"]' && SENT[3].startsWith('f0 42 33 63 49 00'), JSON.stringify(SENT));
+    check('my version: loaded fine, no notice', $('#notice').textContent === '', $('#notice').textContent);
+    SENT.length = 0;
+    $('.pick[data-id="A004"]').click(); await wait();
+    check('original combination sends no dump', !SENT.some(m => m.includes(' 49 ')) && SENT.length === 3, JSON.stringify(SENT));
+    window.KORG_SILENT = true;
+    $('.pick[data-id="A005"]').click(); await wait();
+    check('silent Korg: the select still happens', lcd().startsWith('A005 '), lcd());
+    await wait(2200);
+    check('silent Korg: notice after the timeout', $('#notice').textContent === 'A005: my version not loaded – playing the original', $('#notice').textContent);
+    window.KORG_SILENT = false;
+    $('.pick[data-id="A004"]').click(); await wait();
+    check('next select clears the notice', $('#notice').textContent === '', $('#notice').textContent);
     SENT.length = 0;
 
     $('.pick[data-id="A127"]').focus(); key('ArrowRight');
@@ -148,6 +170,24 @@
     check('without SysEx permission: Start disabled and explained', spare.querySelector('.sync-start').disabled
       && spare.querySelector('.sync-progress').textContent.includes('Site permissions'), spare.querySelector('.sync-progress').textContent);
 
+    // Import keeps this PC's sound names (read from the Korg, not in the file) and tells the other panels about layers
+    let layersChanged = 0;
+    const programs = { A: { names: Array.from({ length: 128 }, (_, i) => `P${i}`), readAt: '2026-12-19T10:00:00.000Z' } };
+    let importData = { ...JSON.parse(localStorage.getItem('tritonle.v1')), programs };
+    const importer = document.createElement('div');
+    mountCombiPanel(importer, { combis: COMBIS, getData: () => importData, setData: d => { importData = d; },
+      selection: { subscribe() {} }, midi: null, sysex: false, onLayersChanged: () => { layersChanged++; } });
+    importer.hidden = true;
+    const file = new DataTransfer();
+    file.items.add(new File([JSON.stringify({ layers: { A009: { base: fakeCombi('A', 9), overrides: {}, use: 'mine' } } })],
+      'mine.json', { type: 'application/json' }));
+    const fileInput = importer.querySelector('input[type=file]');
+    fileInput.files = file.files; fileInput.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 100 && !importer.querySelector('.message').textContent; i++) await wait(20);   // the file is read async
+    check('import keeps the sound names and refreshes the ✎ marks elsewhere', importData.layers?.A009?.use === 'mine'
+      && importData.programs?.A?.names?.[5] === 'P5' && layersChanged === 1,
+      `${Object.keys(importData.layers ?? {})} ${Boolean(importData.programs?.A)} ${layersChanged} ${importer.querySelector(".message").textContent}`);
+
     // Enter on header / toolbar buttons must press that button, not select a combination
     SENT.length = 0;
     $('#panic').focus(); key('Enter'); await wait();
@@ -224,6 +264,14 @@
     check('browser LCD follows the song selection', lcd().startsWith('B008 ') && !$('.lcd').classList.contains('empty'), lcd());
     SENT.length = 0; key(' ', {}, document.body); await wait(300); MIDI_IN([0xC3, 9]); await wait();
     check('song keys and footswitch do nothing on the Combinations tab', SENT.length === 0, JSON.stringify(SENT));
+
+    // ✎ on a Songs step whose Combination plays my version (A005)
+    $('#tab-songs').click(); await wait();
+    stepsInput.value = 'A05 A04'; stepsInput.dispatchEvent(new Event('input')); stepsInput.blur(); await wait();
+    const stepMark = i => !!document.querySelectorAll('#songs-root .step')[i]?.querySelector('.mine-mark');
+    check('Songs step A005 (my version) shows ✎, A004 does not', stepMark(0) && !stepMark(1),
+      S('.steps')?.textContent ?? document.querySelector('#songs-root').textContent.slice(0, 200));
+    $('#tab-combis').click(); await wait();
 
     $('#channel-select').value = '1'; $('#channel-select').dispatchEvent(new Event('change'));
     SENT.length = 0; $('#panic').click(); await wait();

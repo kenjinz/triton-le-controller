@@ -22,6 +22,11 @@ function korgEntry(combi, data) {
   return data.korg?.banks?.[bank]?.combis[number] ?? null;
 }
 
+// True when the owner chose to play their edited version of this combination.
+export function isMine(id, data) {
+  return data.layers?.[id]?.use === 'mine';
+}
+
 // The name without the app's rename.
 export function baseName(combi, data) {
   const k = korgEntry(combi, data);

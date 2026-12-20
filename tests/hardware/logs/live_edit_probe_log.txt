@@ -1,0 +1,81 @@
+
+----- live edit probe 2026-12-19 20:23:10  step=read
+  selected A000 (stored version)
+  no current-combination dump (reply: none)
+
+----- live edit probe 2026-12-19 20:23:37  step=read
+  selected A000 (stored version)
+  read current combination: 410 bytes, decoded 352
+  name: 1 Bell Pad
+   T1 INT prog D008  keys C5-G9  vol 107  transp +0
+   T2 INT prog C088  keys C5-G9  vol 51  transp +0
+   T3 INT prog C104  keys C5-G9  vol 107  transp -12
+   T4 INT prog B036  keys C-1-B3  vol 66  transp +12
+   T5 INT prog C121  keys C-1-B3  vol 66  transp +12
+   T6 INT prog A037  keys C-1-B3  vol 66  transp +24
+   T7 INT prog A073  keys C4-B4  vol 76  transp +0
+   T8 INT prog A041  keys C4-B4  vol 76  transp +0
+
+----- live edit probe 2026-12-19 20:23:41  step=bells-off
+  selected A000 (stored version)
+  read current combination: 410 bytes, decoded 352
+  name: 1 Bell Pad
+   T1 INT prog D008  keys C5-G9  vol 107  transp +0
+   T2 INT prog C088  keys C5-G9  vol 51  transp +0
+   T3 INT prog C104  keys C5-G9  vol 107  transp -12
+   T4 INT prog B036  keys C-1-B3  vol 66  transp +12
+   T5 INT prog C121  keys C-1-B3  vol 66  transp +12
+   T6 INT prog A037  keys C-1-B3  vol 66  transp +24
+   T7 INT prog A073  keys C4-B4  vol 76  transp +0
+   T8 INT prog A041  keys C4-B4  vol 76  transp +0
+  sending A000 with T1-T3 Off ...
+  RESULT: Korg replied 23 = DATA LOAD COMPLETED (accepted)
+  read current combination: 410 bytes, decoded 352
+  name: 1 Bell Pad
+   T1 Off prog D008  keys C5-G9  vol 107  transp +0
+   T2 Off prog C088  keys C5-G9  vol 51  transp +0
+   T3 Off prog C104  keys C5-G9  vol 107  transp -12
+   T4 INT prog B036  keys C-1-B3  vol 66  transp +12
+   T5 INT prog C121  keys C-1-B3  vol 66  transp +12
+   T6 INT prog A037  keys C-1-B3  vol 66  transp +24
+   T7 INT prog A073  keys C4-B4  vol 76  transp +0
+   T8 INT prog A041  keys C4-B4  vol 76  transp +0
+
+----- live edit probe 2026-12-19 20:25:19  step=choir-up
+  selected A000 (stored version)
+  read current combination: 410 bytes, decoded 352
+  name: 1 Bell Pad
+   T1 INT prog D008  keys C5-G9  vol 107  transp +0
+   T2 INT prog C088  keys C5-G9  vol 51  transp +0
+   T3 INT prog C104  keys C5-G9  vol 107  transp -12
+   T4 INT prog B036  keys C-1-B3  vol 66  transp +12
+   T5 INT prog C121  keys C-1-B3  vol 66  transp +12
+   T6 INT prog A037  keys C-1-B3  vol 66  transp +24
+   T7 INT prog A073  keys C4-B4  vol 76  transp +0
+   T8 INT prog A041  keys C4-B4  vol 76  transp +0
+  sending A000 with T4-T6 top key B4 ...
+  RESULT: Korg replied 23 = DATA LOAD COMPLETED (accepted)
+  read current combination: 410 bytes, decoded 352
+  name: 1 Bell Pad
+   T1 INT prog D008  keys C5-G9  vol 107  transp +0
+   T2 INT prog C088  keys C5-G9  vol 51  transp +0
+   T3 INT prog C104  keys C5-G9  vol 107  transp -12
+   T4 INT prog B036  keys C-1-B4  vol 66  transp +12
+   T5 INT prog C121  keys C-1-B4  vol 66  transp +12
+   T6 INT prog A037  keys C-1-B4  vol 66  transp +24
+   T7 INT prog A073  keys C4-B4  vol 76  transp +0
+   T8 INT prog A041  keys C4-B4  vol 76  transp +0
+
+----- live edit probe 2026-12-19 20:25:46  step=restore
+  selected A000 (stored version)
+  read current combination: 410 bytes, decoded 352
+  name: 1 Bell Pad
+   T1 INT prog D008  keys C5-G9  vol 107  transp +0
+   T2 INT prog C088  keys C5-G9  vol 51  transp +0
+   T3 INT prog C104  keys C5-G9  vol 107  transp -12
+   T4 INT prog B036  keys C-1-B3  vol 66  transp +12
+   T5 INT prog C121  keys C-1-B3  vol 66  transp +12
+   T6 INT prog A037  keys C-1-B3  vol 66  transp +24
+   T7 INT prog A073  keys C4-B4  vol 76  transp +0
+   T8 INT prog A041  keys C4-B4  vol 76  transp +0
+  (A000 was just reselected; the values above are the stored version)

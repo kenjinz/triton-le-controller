@@ -2,7 +2,7 @@
 // Next / Previous: on-screen buttons, the PC keyboard, a USB page-turner pedal, or a footswitch (learned over MIDI).
 // Only Bank Select + Program Change are sent, exactly like the browser panel: the Korg's memory is never changed.
 
-import { displayName } from '../nav.js';
+import { displayName, isMine } from '../nav.js';
 import { parseSteps, formatSteps, stepPosition, newSong, updateSong, deleteSong } from '../setlist.js';
 import { learnBinding, isPress, describeBinding, bindingNote, describeMessage } from '../footswitch.js';
 
@@ -130,7 +130,8 @@ export function mountSongPanel(root, { combis, getData, setData, midi, selection
         className: `step${i === state.position ? ' current' : ''}${i === state.position + 1 ? ' upcoming' : ''}`,
         title: i < 9 ? `Key ${i + 1}` : '',
       }, el('span', { className: 'step-n' }, String(i + 1)), el('span', { className: 'step-id' }, id),
-      el('span', { className: 'step-name' }, label(id))))));
+      el('span', { className: 'step-name' }, label(id)),
+      isMine(id, getData()) ? el('span', { className: 'mine-mark', title: 'My version' }, '✎') : ''))));
     if (!song.steps.length) stepsStrip.append(el('li', { className: 'steps-none' }, 'Type the steps below.'));
     const n = song.steps.length;
     prevBtn.disabled = state.position <= 0;
