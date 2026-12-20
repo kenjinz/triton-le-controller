@@ -18,3 +18,6 @@ Le_VoiceNameList*.pdf
 
 # Korg backups (personal sound data) - never publish
 backups/
+
+# Personal controller settings, songs and Korg data
+/config/
