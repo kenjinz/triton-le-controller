@@ -9,9 +9,10 @@
 
 import { parseCombiId } from '../korg.js';
 import { displayName } from '../nav.js';
-import { setLayer, discardLayer, setProgramBank } from '../store.js';
+import { setLayer, discardLayer } from '../store.js';
 import { parseTimbres } from '../korg-sysex.js';
-import { readCombi, sendLive, readProgramBanks } from '../korg-live.js';
+import { readCombi, sendLive } from '../korg-live.js';
+import { createNamesReader, hasProgramNames } from '../program-names.js';
 import { KEYS, noteName, applyOverrides, setOverride, clampField, throttle, isEditable, programLabel, transposeLabel,
   zoneColours } from '../layers.js';
 import { keyGeometry, spanOf, noteAt, mountPiano } from './piano.js';
@@ -39,7 +40,8 @@ function el(tag, props = {}, ...children) {
 const range = t => `${noteName(t.bottom)}–${noteName(t.top)}`;
 const octaveText = st => (st % 12 === 0 ? `${st > 0 ? '+' : ''}${st / 12}` : `${st > 0 ? '+' : ''}${st} st`);
 
-export function mountLayerPanel(root, { combis, getData, setData, selection, midi = null, sysex = false, onLayersChanged = () => {} }) {
+export function mountLayerPanel(root, { combis, getData, setData, selection, midi = null, sysex = false, onLayersChanged = () => {},
+  namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData }) }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const geometry = keyGeometry(KEYS.low, KEYS.high);
   const state = {
@@ -48,9 +50,6 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     reading: false,
     switching: false,
     sending: false,    // an edit (`49`) is in flight
-    names: false,      // the sound names read is running (~85 s): no edits meanwhile
-    namesText: '',     // its progress, or its error
-    namesError: false,
     stale: false,      // the selection changed while busy: read again when free
     error: '',         // read failure (replaces the lanes)
     lineError: '',     // the Korg did not take my version or an edit
@@ -115,11 +114,11 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   const hasEdits = () => Object.keys(entry()?.overrides ?? {}).length > 0;
   const globalChannel = () => midi?.channel ?? getData().channel;
   // Something from this panel is talking to the Korg: nothing else is started.
-  const busy = () => state.reading || state.switching || state.sending || state.names;
+  const busy = () => state.reading || state.switching || state.sending || namesReader.running;
   // The controls wait (look disabled) for these; an edit send is short and edits queue behind it.
-  const locked = () => state.reading || state.switching || state.names;
+  const locked = () => state.reading || state.switching || namesReader.running;
   const canEdit = () => Boolean(midi && state.record) && state.id === selection.current && !locked();
-  const hasNames = () => PROGRAM_BANKS.some(b => getData().programs?.[b]);
+  const hasNames = () => hasProgramNames(getData());
 
   // What the Korg plays for this Combination: my version when chosen, else the original.
   function shownRecord() {
@@ -254,10 +253,10 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   }
 
   function renderNames() {
-    namesStatus.textContent = state.namesText;
-    namesStatus.classList.toggle('error', state.namesError);
-    namesStatus.hidden = !state.namesText;
-    readNamesBtn.hidden = !sysex || !midi || !(state.record || state.names);
+    namesStatus.textContent = namesReader.text;
+    namesStatus.classList.toggle('error', namesReader.error);
+    namesStatus.hidden = !namesReader.text;
+    readNamesBtn.hidden = !sysex || !midi || (hasNames() && !namesReader.running && !namesReader.text);
     readNamesBtn.disabled = busy();
   }
 
@@ -480,23 +479,17 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   }
 
   // ---------------------------------------------------------------- sound names
-  async function readNames() {
+  function readNames() {
     if (busy() || !midi || !sysex) return;
     dropUnsent();
-    state.names = true;
-    state.namesError = false;
-    state.namesText = 'Checking the Korg…';
-    render();
-    const { error } = await readProgramBanks(midi, {
-      channel: midi.channel, banks: PROGRAM_BANKS,
-      onProgress: text => { state.namesText = text; renderNames(); },
-      onBank: (bank, names) => { setData(setProgramBank(getData(), bank, names, new Date().toISOString())); render(); },
-    });
-    state.names = false;
-    state.namesText = error ? `Sound names not read: ${error}` : '';
-    state.namesError = Boolean(error);
-    afterBusy();
+    namesReader.read();
   }
+  let wasRunning = false;
+  namesReader.subscribe(() => {
+    const ended = wasRunning && !namesReader.running;
+    wasRunning = namesReader.running;
+    if (ended) afterBusy(); else render();
+  });
 
   // ---------------------------------------------------------------- events
   originalBtn.addEventListener('click', () => playVersion('original'));

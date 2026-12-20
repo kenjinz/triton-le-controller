@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!-- Programs tab self-test: the real app with a fake Web MIDI port and a simulated Korg. Run by tests/ui.test.js -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-programs" class="tab" type="button" data-view="programs">Programs</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<output id="notice" class="notice"></output><output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<main><section id="panel-root"></section><section id="programs-root" hidden></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
+<script>
+  localStorage.clear();
+  window.SENT = [];
+  // SysEx requests are answered through MIDI_IN by the simulated Korg (tests/helpers/fake-korg.js), with
+  // window.KORG_OPTS as its options, unless window.KORG_SILENT is set.
+  const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
+    send: b => {
+      window.SENT.push([...b].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const reply = b[0] === 0xF0 && !window.KORG_SILENT && window.KORG_REPLY?.([...b]);
+      if (reply) setTimeout(() => window.MIDI_IN(reply), 1);
+    } };
+  window.PORT = port;
+  window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
+  window.ACCESS = { outputs: new Map([['q', port]]), inputs: new Map([['in', window.INPUT]]), onstatechange: null };
+  navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
+</script>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const P = s => document.querySelector('#programs-root ' + s);
+  const tiles = () => [...document.querySelectorAll('#programs-root .prog')];
+  const tile = id => P(`.prog[data-id="${id}"]`);
+  const label = t => [t.querySelector('.num').textContent, t.querySelector('.name').textContent].filter(Boolean).join(' ');
+  const top = () => P('.program-top').textContent;
+  const saved = () => JSON.parse(localStorage.getItem('tritonle.v1'));
+  try {
+    const fake = await import('/tests/helpers/fake-korg.js');
+    window.KORG_REPLY = b => fake.korgReply(b, window.KORG_OPTS ?? {});
+    await import('/web/js/app.js');
+    await wait(200);
+    check('start-up asks the Korg its mode, once', JSON.stringify(SENT) === '["f0 42 33 63 12 f7"]', JSON.stringify(SENT));
+    SENT.length = 0;
+
+    // ---------------------------------------------------------------- the tab
+    check('Programs tab button sits between Combinations and Songs', $('#tab-combis').nextElementSibling === $('#tab-programs')
+      && $('#tab-programs').nextElementSibling === $('#tab-songs'));
+    $('#tab-programs').click(); await wait();
+    check('Programs tab shows only the programs panel', !$('#programs-root').hidden && $('#panel-root').hidden
+      && $('#songs-root').hidden && $('#layers-root').hidden && saved().view === 'programs');
+    check('top line before any pick', top() === 'Click a sound to try it (the Korg switches to Program mode)', top());
+    check('bank A: 128 tiles, A000 first, no names yet', tiles().length === 128 && label(tiles()[0]) === 'A000', label(tiles()[0]));
+    check('no names: big Read sound names from Korg button shown', P('.read-names') && !P('.read-names').hidden
+      && P('.read-names').textContent === 'Read sound names from Korg' && P('.read-again').hidden);
+    P('.bank[data-bank="B"]').click(); await wait();
+    check('bank B: tile B036 reads B036', label(tile('B036')) === 'B036' && P('.bank[data-bank="B"]').classList.contains('active'),
+      label(tile('B036')));
+    check('nothing sent by browsing', SENT.length === 0, JSON.stringify(SENT));
+
+    // ---------------------------------------------------------------- reading names
+    P('.read-names').click(); await wait(5);
+    check('tiles disabled while names are read, progress shown', tiles().every(t => t.disabled)
+      && P('.names-status').textContent.length > 0 && !P('.names-status').hidden, P('.names-status').textContent);
+    for (let i = 0; i < 300 && !saved().programs?.D; i++) await wait(20);
+    await wait(50);
+    check('names read: B036 reads B036 B036 Prog, tiles enabled', label(tile('B036')) === 'B036 B036 Prog' && tiles().every(t => !t.disabled),
+      label(tile('B036')));
+    check('with names: big button gone, quiet Read names again shown', P('.read-names').hidden && !P('.read-again').hidden
+      && P('.read-again').classList.contains('quiet'));
+
+    // ---------------------------------------------------------------- search over all banks
+    P('.search').value = 'd127 prog'; P('.search').dispatchEvent(new Event('input')); await wait();
+    check('search finds D127 from bank B', tiles().length === 1 && label(tiles()[0]) === 'D127 D127 Prog', tiles().map(label).join());
+    P('.search').value = ''; P('.search').dispatchEvent(new Event('input')); await wait();
+    check('cleared search: bank B again', tiles().length === 128 && label(tiles()[0]) === 'B000 B000 Prog');
+
+    // ---------------------------------------------------------------- trying a sound
+    SENT.length = 0;
+    tile('B036').click(); await wait(100);
+    check('B036: Mode Change to Program, then bank B program 36', JSON.stringify(SENT) === '["f0 42 33 63 4e 02 f7","b3 00 00","b3 20 01","c3 24"]',
+      JSON.stringify(SENT));
+    check('top line Program mode · B036 B036 Prog', top() === 'Program mode · B036 B036 Prog', top());
+    check('B036 tile is current, only it', tile('B036').parentElement.classList.contains('current')
+      && document.querySelectorAll('#programs-root .cell.current').length === 1);
+    SENT.length = 0;
+    tile('B040').click(); await wait(100);
+    check('second sound: no Mode Change again', JSON.stringify(SENT) === '["b3 00 00","b3 20 01","c3 28"]', JSON.stringify(SENT));
+    check('current moves to B040', tile('B040').parentElement.classList.contains('current')
+      && !tile('B036').parentElement.classList.contains('current') && top() === 'Program mode · B040 B040 Prog', top());
+
+    // ---------------------------------------------------------------- no Layers edit while in Program mode
+    $('#tab-layers').click(); await wait(100);
+    const mine = $('#layers-root .switch .mine');
+    if (mine && !mine.disabled && !$('#layers-root .switch').hidden) { mine.click(); await wait(100); }
+    check('Layers in Program mode: no 49, no read', !SENT.some(m => m.startsWith('f0 42 33 63 49') || m.includes(' 63 1d ')), JSON.stringify(SENT));
+
+    // ---------------------------------------------------------------- back to a Combination
+    $('#tab-combis').click(); await wait();
+    SENT.length = 0;
+    $('.pick[data-id="A000"]').click(); await wait(100);
+    const m4e = SENT.indexOf('f0 42 33 63 4e 00 f7'), pc = SENT.indexOf('c3 00');
+    check('Combination A000: 4E 00 before its Program Change', m4e >= 0 && pc > m4e
+      && JSON.stringify(SENT.slice(pc - 2, pc + 1)) === '["b3 00 00","b3 20 00","c3 00"]', JSON.stringify(SENT));
+    $('#tab-programs').click(); await wait();
+    check('Programs top line no longer says Program mode, no tile current', !top().includes('Program mode ·')
+      && top() === 'Click a sound to try it (the Korg switches to Program mode)'
+      && !document.querySelector('#programs-root .cell.current'), top());
+
+    // ---------------------------------------------------------------- names are shared with Layers
+    $('#tab-layers').click(); await wait(150);
+    const lane2 = $('#layers-root .lane[data-t="2"] .lane-label');
+    check('Layers lane T2 shows B002 B002 Prog', lane2?.textContent === 'B002 B002 Prog', lane2?.textContent);
+
+    // ---------------------------------------------------------------- without SysEx or MIDI
+    const { mountProgramPanel } = await import('/web/js/ui/program-panel.js');
+    const reader = { running: false, text: '', error: false, read() {}, subscribe() {} };
+    const fakeSelection = { mode: null, currentProgram: null, selectProgram: async () => true, subscribe() {} };
+    const spare = document.createElement('div');
+    document.body.append(spare);
+    let spareData = saved();
+    mountProgramPanel(spare, { getData: () => spareData, setData: d => { spareData = d; }, midi: {}, sysex: false,
+      selection: fakeSelection, namesReader: reader }).refresh();
+    check('no SysEx: tiles disabled, permission text', [...spare.querySelectorAll('.prog')].every(t => t.disabled)
+      && spare.textContent.includes('needs full MIDI control (SysEx)') && spare.textContent.includes('Site permissions'), spare.textContent.slice(0, 300));
+    const spare2 = document.createElement('div');
+    document.body.append(spare2);
+    mountProgramPanel(spare2, { getData: () => spareData, setData: d => { spareData = d; }, midi: null, sysex: true,
+      selection: fakeSelection, namesReader: reader }).refresh();
+    check('no MIDI: tiles disabled, port text', [...spare2.querySelectorAll('.prog')].every(t => t.disabled)
+      && spare2.textContent.includes('No MIDI connection'), spare2.textContent.slice(0, 300));
+    spare.remove(); spare2.remove();
+  } catch (e) {
+    failed++; lines.push('FAIL exception: ' + e.stack);
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  $('#result').textContent = lines.join('\n');
+</script></body></html>

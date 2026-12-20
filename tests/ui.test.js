@@ -43,6 +43,7 @@ const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&qu
 const PAGES = [
   { page: 'ui-selftest.html', min: 25 },
   { page: 'layers-selftest.html', min: 15 },
+  { page: 'programs-selftest.html', min: 8 },
 ];
 
 for (const { page, min } of PAGES) {

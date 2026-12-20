@@ -3,14 +3,12 @@
 import { COMBIS } from '../data/combis.js';
 import { requestAccess, MidiController } from './midi.js';
 import { loadData, saveData } from './store.js';
-import { parseCombiId } from './korg.js';
-import { isMine } from './nav.js';
-import { applyOverrides } from './layers.js';
-import { currentCombiDump } from './korg-sysex.js';
-import { liveReply } from './korg-live.js';
+import { createSelection } from './selection.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
 import { mountLayerPanel } from './ui/layer-panel.js';
+import { mountProgramPanel } from './ui/program-panel.js';
+import { createNamesReader } from './program-names.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
@@ -42,47 +40,14 @@ channelSelect.value = String(data.channel);
 
 let midi = null;
 
-// The one place that changes the Korg's sound, shared by all panels so they agree on what is playing.
-// `current` is only what this session selected: the Korg can't report what it is playing.
-const selection = {
-  current: null,
-  pending: null,     // the newest selection still waiting for the port: queued edits of `current` must not go out
-  lastSentAt: -Infinity,
-  listeners: new Set(),
-  seq: 0,
-  async select(id) {
-    const { bank, number } = parseCombiId(id);
-    const seq = ++this.seq;
-    if (noticeEl) noticeEl.textContent = '';
-    if (!midi) return false;
-    // "My version" goes out in the same burst as the Program Change; the wait for the Korg's answer is registered first.
-    let dump = null;
-    if (isMine(id, data)) {
-      try {
-        const { base, overrides } = data.layers[id];
-        dump = currentCombiDump(midi.channel, applyOverrides(base, overrides));
-      } catch { dump = null; }   // can't be built: play the original
-    }
-    const live = dump ? liveReply(midi, midi.channel) : null;
-    this.pending = id;   // set before awaiting: from here on no edit of another Combination is sent
-    const sent = await midi.selectCombi(bank, number, dump ? [dump] : []);
-    if (seq === this.seq) this.pending = null;
-    if (!sent) return false;   // the header status explains why
-    this.current = id;
-    this.lastSentAt = performance.now();
-    setData({ ...data, lastSelected: id });
-    live?.then(r => {
-      if (!r.ok && seq === this.seq && noticeEl) noticeEl.textContent = `${id}: my version not loaded – playing the original`;
-    });
-    for (const fn of this.listeners) fn(id, live);
-    return true;
-  },
-  subscribe(fn) { this.listeners.add(fn); },
-};
+// The one place that changes the Korg's sound (and its mode), shared by all panels: built in start(), once SysEx
+// permission is known.
+let selection = null;
 
 const tabs = [...document.querySelectorAll('.tab')];
 const views = {
   combis: document.getElementById('panel-root'),
+  programs: document.getElementById('programs-root'),
   songs: document.getElementById('songs-root'),
   layers: document.getElementById('layers-root'),
 };
@@ -122,10 +87,15 @@ async function start() {
     showStatus(midi.status);
     renderPorts();
   }
+  selection = createSelection({ getMidi: () => midi, getData, setData, sysex,
+    setNotice: t => { if (noticeEl) noticeEl.textContent = t; } });
+  if (midi && sysex) selection.checkMode();   // Program mode is switched back on the first Combination
   // The Layers switch and Discard change which Combinations play my version: the ✎ marks elsewhere follow.
   const onLayersChanged = () => { panels.combis?.refresh(); panels.songs?.refresh(); };
-  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged };
+  const namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData });
+  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader };
   panels.combis = mountCombiPanel(views.combis, deps);
+  panels.programs = mountProgramPanel(views.programs, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   panels.layers = mountLayerPanel(views.layers, deps);
   showView(data.view);

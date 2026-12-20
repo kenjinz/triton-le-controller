@@ -118,9 +118,9 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
 .sync-title { font-weight: 600; }
 .sync-choice { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .sync-estimate { color: var(--ink-soft); }
-.sync-start { padding: 6px 16px; font-weight: 600; border: 1px solid var(--ink); border-radius: var(--radius-key);
+.sync-start, .read-names-big { padding: 6px 16px; font-weight: 600; border: 1px solid var(--ink); border-radius: var(--radius-key);
   cursor: pointer; background: linear-gradient(#f4f5f6, #d9dcdf); }
-.sync-start:disabled { opacity: 0.5; cursor: default; }
+.sync-start:disabled, .read-names-big:disabled { opacity: 0.5; cursor: default; }
 .sync-note, .sync-banks, .sync-progress { margin: 6px 0 0; color: var(--ink-soft); font-size: 0.92em; }
 .sync-progress:empty { display: none; }
 .sync-progress.error { color: #9b2414; }
@@ -132,7 +132,7 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
   position: relative; display: flex; align-items: stretch;
   background: var(--surface); border: 1px solid #b7bcc1; border-radius: var(--radius-key);
 }
-.pick {
+.pick, .prog {
   flex: 1; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 1px;
   padding: 8px 4px 8px 10px; min-width: 0;
   text-align: left; background: none; border: 0; border-radius: var(--radius-key); cursor: pointer;
@@ -153,8 +153,19 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
 
 /* Selected = inverted like the LCD highlight */
 .cell.current { background: var(--lcd-ink); border-color: var(--lcd-ink); }
-.cell.current .pick, .cell.current .num, .cell.current .cat, .cell.current .factory,
+.cell.current .pick, .cell.current .prog, .cell.current .num, .cell.current .cat, .cell.current .factory,
 .cell.current .star, .cell.current .edit { color: var(--lcd); }
+
+/* ---------------------------------------------------------------- programs */
+.program-lcd { grid-template-columns: 1fr; }
+.program-top { font-size: 32px; font-weight: 600; font-stretch: condensed; line-height: 1.1; overflow-wrap: anywhere; }
+.program-lcd.empty .program-top { font-size: 24px; font-weight: 400; }
+.program-names { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 6px 0; }
+.program-names[hidden], .program-names [hidden] { display: none; }
+.read-names-big { padding: 10px 22px; font-size: 18px; }
+.prog { align-items: center; }
+.prog .num { grid-row: auto; }
+.prog:disabled { cursor: default; opacity: 0.55; }
 
 /* ---------------------------------------------------------------- songs */
 .songs-layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; margin-top: 20px; align-items: start; }

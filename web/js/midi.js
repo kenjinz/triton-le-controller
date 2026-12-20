@@ -2,7 +2,7 @@
 // from every MIDI input (the Korg's MIDI OUT, or a USB MIDI foot controller) for the footswitch feature.
 // The MIDIAccess object is injected so this can be unit-tested with a fake.
 
-import { selectCombiMessages, panicMessages } from './korg.js';
+import { selectCombiMessages, selectProgramMessages, panicMessages } from './korg.js';
 
 const PORT_KEYWORD = 'QUAD-CAPTURE';
 
@@ -109,6 +109,10 @@ export class MidiController {
   // `after` messages go out in the same burst, so no other selection can land between the Program Change and them.
   selectCombi(bank, number, after = []) {
     return this.#sendAll([...selectCombiMessages(this.#channel, bank, number), ...after]);
+  }
+
+  selectProgram(bank, number) {
+    return this.#sendAll(selectProgramMessages(this.#channel, bank, number));
   }
 
   panic() {

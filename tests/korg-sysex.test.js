@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMBI_SIZE, COMBI_CATEGORY_OFFSET, encode7, decode7, modeRequest, globalDumpRequest, combiBankDumpRequest,
   parseKorgReply, korgErrorText, parseCombiCategories, parseCombiBank, combiDumpRequest, programBankDumpRequest,
-  currentCombiDump, parseTimbres, withTimbre, parseProgramBank } from '../web/js/korg-sysex.js';
+  currentCombiDump, parseTimbres, withTimbre, parseProgramBank, modeChange } from '../web/js/korg-sysex.js';
 import * as sysex from '../web/js/korg-sysex.js';
 import { fakeCombi, fakeProgramBank } from './helpers/fake-korg.js';
 
@@ -100,6 +100,11 @@ test('program bank names', () => {
   const names = parseProgramBank(fakeProgramBank('C'));
   assert.equal(names.length, 128); assert.equal(names[73], 'C073 Prog');
 });
+test('modeChange builds 4E 02 / 4E 00', () => {
+  assert.deepEqual(modeChange(4, 'program'), [0xF0, 0x42, 0x33, 0x63, 0x4E, 0x02, 0xF7]);
+  assert.deepEqual(modeChange(1, 'combi'), [0xF0, 0x42, 0x30, 0x63, 0x4E, 0x00, 0xF7]);
+  assert.throws(() => modeChange(4, 'edit'), RangeError);
+});
 // Every exported builder (name ending in Request or Dump) with sample arguments; a new builder fails here until it
 // is given some, so it is checked too.
 const SAMPLE_ARGS = {
@@ -108,10 +113,11 @@ const SAMPLE_ARGS = {
   combiBankDumpRequest: ['A', 'B', 'C'].map(b => [4, b]),
   combiDumpRequest: ['A', 'B', 'C'].flatMap(b => [[4, b, 0], [4, b, 127]]),
   programBankDumpRequest: ['A', 'B', 'C', 'D'].map(b => [4, b]),
+  modeChange: [[4, 'program'], [4, 'combi']],
   currentCombiDump: [[4, fakeCombi('A', 0)], [1, fakeCombi('C', 127)]],
 };
 test('no builder can produce a write or memory dump', () => {
-  const builders = Object.entries(sysex).filter(([name, fn]) => typeof fn === 'function' && /(Request|Dump)$/.test(name));
+  const builders = Object.entries(sysex).filter(([name, fn]) => typeof fn === 'function' && /(Request|Dump|Change)$/.test(name));
   assert.ok(builders.length >= 6, builders.map(([n]) => n).join());
   for (const [name, fn] of builders) {
     assert.ok(SAMPLE_ARGS[name], `${name}: add sample arguments to SAMPLE_ARGS`);

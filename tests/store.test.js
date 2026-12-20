@@ -209,6 +209,12 @@ test('view layers survives load; v2 data loads with empty layers and programs', 
   assert.deepEqual(d.programs, {});
 });
 
+test('view programs round-trips', () => {
+  const s = mem();
+  saveData(s, { ...defaultData(), view: 'programs' });
+  assert.equal(loadData(s).view, 'programs');
+});
+
 test('export keeps layers but not programs; a layers-only file imports', () => {
   let d = setLayer(defaultData(), 'A005', entry());
   d = setProgramBank(d, 'A', names('P'), '2026-12-19T20:00:00.000Z');
