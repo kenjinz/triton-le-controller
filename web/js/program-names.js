@@ -4,8 +4,7 @@
 
 import { readProgramBanks } from './korg-live.js';
 import { setProgramBank } from './store.js';
-
-export const PROGRAM_BANKS = ['A', 'B', 'C', 'D'];
+import { PROGRAM_BANKS } from './korg.js';
 
 export const hasProgramNames = data => PROGRAM_BANKS.some(b => data?.programs?.[b]);
 
@@ -24,15 +23,19 @@ export function createNamesReader({ getMidi, sysex, getData, setData, timeouts =
       reader.error = false;
       reader.text = 'Checking the Korg…';
       notify();
-      const { error } = await readProgramBanks(midi, {
-        channel: midi.channel, banks: PROGRAM_BANKS, timeouts,
-        onProgress: text => { reader.text = text; notify(); },
-        onBank: (bank, names) => { setData(setProgramBank(getData(), bank, names, new Date().toISOString())); notify(); },
-      });
-      reader.running = false;
-      reader.text = error ? `Sound names not read: ${error}` : '';
-      reader.error = Boolean(error);
-      notify();
+      let error = 'something went wrong. Try again.';   // kept if the read throws
+      try {
+        ({ error } = await readProgramBanks(midi, {
+          channel: midi.channel, banks: PROGRAM_BANKS, timeouts,
+          onProgress: text => { reader.text = text; notify(); },
+          onBank: (bank, names) => { setData(setProgramBank(getData(), bank, names, new Date().toISOString())); notify(); },
+        }));
+      } finally {
+        reader.running = false;   // always: a stuck "running" would block every later read
+        reader.text = error ? `Sound names not read: ${error}` : '';
+        reader.error = Boolean(error);
+        notify();
+      }
     },
   };
   return reader;

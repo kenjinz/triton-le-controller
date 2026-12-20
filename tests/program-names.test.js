@@ -42,3 +42,19 @@ test('no SysEx: read does nothing', async () => {
   await reader.read();
   assert.equal(requests.length, 0);
 });
+
+test('a read that throws still ends: not running, error shown, listeners told', async () => {
+  const { midi } = fakeKorg();
+  midi.channel = 4;
+  const reader = createNamesReader({ getMidi: () => midi, sysex: true, getData: () => ({ layers: {} }),
+    setData: () => { throw new Error('storage full'); } });
+  let told = 0;
+  reader.subscribe(() => told++);
+  await assert.rejects(reader.read(), /storage full/);
+  assert.equal(reader.running, false);
+  assert.equal(reader.error, true);
+  assert.match(reader.text, /^Sound names not read:/);
+  const before = told;
+  await assert.rejects(reader.read(), /storage full/);   // a later read is not blocked
+  assert.ok(told > before);
+});

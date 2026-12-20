@@ -75,7 +75,9 @@ Test 6 passed with the owner listening. Mode Change `F0 42 33 63 4E 02 F7` → r
 selected A000 Big Sweep Stab, B036 Slow Choir ST, C010 Trancer Lead and D000 Ana Brass/Lead (names read back with a
 current Program dump `10 00` → `40`), and all four were heard. Back in Combination mode, A000 `1 Bell Pad` selected and played as before.
 The mode survives the app, so the app asks (Mode Request) at start instead of assuming Combination mode.
-Owner's check of the Programs tab in the app (read names, click B036 and play, click a Combination and play, a Layers lane shows a name): **pending**.
+Owner's check of the Programs tab in the app (read names, click B036 and play, click a Combination and play, a Layers lane shows a name;
+read names while the Korg is in Program mode; click a Program, then a Combination from Songs and with the footswitch;
+reload the app with the Korg left in Program mode and click a Combination): **pending**.
 
 ### Not working (before Enable Exclusive was turned on)
 
@@ -96,7 +98,7 @@ the Exclusive filter being off.
 | Switch combination bank + number | ✅ Works |
 | Hear the selected sound immediately | ✅ Works |
 | Show combination names | ⚠️ Only from Korg's **published factory combination list** (wrong for any combination a previous owner overwrote) |
-| Read names / data from the Korg | ❌ Blocked while Enable Exclusive is off |
+| Read names / data from the Korg | ✅ Works since Enable Exclusive is on (2026-12-19): names, backup and dumps read over SysEx |
 | Switch the Korg's mode (Combination / Program) | ✅ Works since Enable Exclusive is on (2026-12-20): `4E mm` → `23`. App **Programs** tab built on it; owner's check in the app still pending |
 | Edit a combination's splits/layers (timbre programs, key zones) | ✅ Live, without writing memory (2026-12-19): Current Combination Dump `49` accepted (reply `23`), heard immediately; reselecting the combination restores the stored version. See `tests/hardware/midi_live_edit_probe.py`. App **Layers** tab built on it (2026-12-20); owner's listening check in the app still pending |
 | App takes over the keys (Local Off, app decides what each key sends) | ✅ Works, but the Korg answers on one channel only, so only one combination sounds at a time |
