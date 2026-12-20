@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <!-- Layers tab self-test: the real app with a fake Web MIDI port and a simulated Korg. Run by tests/ui.test.js -->
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
-<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-programs" class="tab" type="button" data-view="programs">Programs</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
 <output id="notice" class="notice"></output><output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
-<main><section id="panel-root"></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
+<main><section id="panel-root"></section><section id="programs-root" hidden></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
 <script>
   localStorage.clear();
   window.SENT = [];

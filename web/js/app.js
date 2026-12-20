@@ -7,6 +7,7 @@ import { createSelection } from './selection.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
 import { mountLayerPanel } from './ui/layer-panel.js';
+import { mountProgramPanel } from './ui/program-panel.js';
 import { createNamesReader } from './program-names.js';
 
 const STATUS_TEXT = {
@@ -46,6 +47,7 @@ let selection = null;
 const tabs = [...document.querySelectorAll('.tab')];
 const views = {
   combis: document.getElementById('panel-root'),
+  programs: document.getElementById('programs-root'),
   songs: document.getElementById('songs-root'),
   layers: document.getElementById('layers-root'),
 };
@@ -93,6 +95,7 @@ async function start() {
   const namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData });
   const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader };
   panels.combis = mountCombiPanel(views.combis, deps);
+  panels.programs = mountProgramPanel(views.programs, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   panels.layers = mountLayerPanel(views.layers, deps);
   showView(data.view);

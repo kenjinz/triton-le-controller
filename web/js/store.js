@@ -132,7 +132,7 @@ function normalize(raw) {
   if (isObject(raw.footswitch)) {
     d.footswitch = { next: normalizeBinding(raw.footswitch.next), prev: normalizeBinding(raw.footswitch.prev) };
   }
-  if (raw.view === 'songs' || raw.view === 'layers') d.view = raw.view;
+  if (raw.view === 'songs' || raw.view === 'layers' || raw.view === 'programs') d.view = raw.view;
   d.korg = normalizeKorg(raw.korg);
   d.layers = normalizeLayers(raw.layers);
   d.programs = normalizePrograms(raw.programs);
