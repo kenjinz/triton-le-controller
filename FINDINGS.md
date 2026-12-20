@@ -88,7 +88,7 @@ the Exclusive filter being off.
 | Show combination names | ⚠️ Only from Korg's **published factory combination list** (wrong for any combination a previous owner overwrote) |
 | Read names / data from the Korg | ❌ Blocked while Enable Exclusive is off |
 | Switch the Korg's mode (e.g. to Combination) | ❌ Blocked, but the Korg already appears to be in Combination mode |
-| Edit a combination's splits/layers (timbre programs, key zones) | ✅ Live, without writing memory (2026-12-19): Current Combination Dump `49` accepted (reply `23`), heard immediately; reselecting the combination restores the stored version. See `tests/hardware/midi_live_edit_probe.py` |
+| Edit a combination's splits/layers (timbre programs, key zones) | ✅ Live, without writing memory (2026-12-19): Current Combination Dump `49` accepted (reply `23`), heard immediately; reselecting the combination restores the stored version. See `tests/hardware/midi_live_edit_probe.py`. App **Layers** tab built on it (2026-12-20); owner's listening check in the app still pending |
 | App takes over the keys (Local Off, app decides what each key sends) | ✅ Works, but the Korg answers on one channel only, so only one combination sounds at a time |
 
 ## 5. MIDI messages used (reference)

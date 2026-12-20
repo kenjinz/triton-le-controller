@@ -16,7 +16,12 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 - **Songs** tab: list the combinations a song needs, in order and with repeats (e.g. `A001 B008 C100 A001 C100 B008`),
   then step through them live with **Next / Previous**: on-screen buttons, Space / Page Down / Page Up / arrow keys,
   1–9 to jump, a USB page-turner pedal, or a **footswitch** (see below).
-- Only selects sounds and reads names. It never writes anything to the keyboard.
+- **Layers** tab: see the selected combination's 8 layers (timbres) as bars over a 61-key piano, and change them live:
+  drag a layer's key range, pick its sound (Program), set volume and octave, switch it on or off. Switch between
+  **Original (Korg)** and **My version** to compare; your version also plays from the grid, Songs and the footswitch
+  (✎ mark). **Read sound names from Korg** reads the Program names once (about 1½ minutes).
+- Never writes to the keyboard's memory. Layer edits only change the sound currently playing (Current Combination
+  dump); selecting the combination again on the keyboard brings back its stored version.
 - Listens to the keyboard's MIDI OUT (and any other MIDI input) for the footswitch and for name replies.
 
 ## Songs and footswitches
