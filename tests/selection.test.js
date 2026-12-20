@@ -8,12 +8,13 @@ const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ');
 
 // The real MidiController on a fake access: the output records sends as hex, and SysEx requests are answered by the
 // simulated Korg through the input (unless answer is false).
-function setup({ answer = true, sysex = true, data: initial = {}, ...korgOpts } = {}) {
+function setup({ answer = true, sysex = true, data: initial = {}, refuseBack = false, ...korgOpts } = {}) {
   const sent = [];
   const input = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
   const port = { id: 'q', name: 'QUAD-CAPTURE', send(bytes) {
     sent.push(hex(bytes));
-    const reply = answer && bytes[0] === 0xF0 ? korgReply([...bytes], korgOpts) : null;
+    const back = bytes[0] === 0xF0 && bytes[4] === 0x4E && bytes[5] === 0x00;   // refuseBack: only 4E 00 is refused
+    const reply = answer && bytes[0] === 0xF0 ? korgReply([...bytes], { ...korgOpts, refuseMode: korgOpts.refuseMode || (refuseBack && back) }) : null;
     if (reply) setTimeout(() => input.onmidimessage({ data: Uint8Array.from(reply) }), 1);
   } };
   const access = { outputs: new Map([['q', port]]), inputs: new Map([['in', input]]), onstatechange: null };
@@ -160,4 +161,32 @@ test('a program selection leaves lastSelected alone', async () => {
   await selection.select('A003');
   await selection.selectProgram('C', 5);
   assert.equal(getData().lastSelected, 'A003');
+});
+
+test('a program switch with no answer leaves no combination current', async () => {
+  const { selection, sent, calls } = setup({ answer: false });
+  await selection.select('A000');   // silent Korg: modeUnsupported, A000 current
+  assert.equal(selection.current, 'A000');
+  sent.length = 0;
+  assert.equal(await selection.selectProgram('B', 36), false);
+  assert.deepEqual(sent, ['f0 42 33 63 4e 02 f7']);
+  assert.equal(selection.current, null);
+  assert.deepEqual(calls.at(-1), [null, null]);
+});
+
+test('Program mode confirmed, switch back refused: no combination current', async () => {
+  const { selection, sent, notices } = setup({ refuseBack: true });
+  await selection.checkMode();
+  await selection.select('A000');
+  assert.equal(selection.current, 'A000');
+  sent.length = 0;
+  const p = selection.selectProgram('B', 36);
+  const c = selection.select('A001');
+  assert.equal(await p, false);
+  assert.equal(await c, false);
+  assert.equal(selection.mode, 'program');
+  assert.equal(selection.current, null);
+  assert.equal(selection.pending, null);
+  assert.ok(!sent.some(m => m.startsWith('c3')), JSON.stringify(sent));
+  assert.match(notices.at(-1), /^The Korg did not switch back to Combination mode: /);
 });

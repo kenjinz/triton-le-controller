@@ -32,6 +32,11 @@ export function createSelection({ getMidi, getData, setData, sysex = false, setN
       restore();   // nothing went out
       return { ok: false, sent: false, answered: false, error: null };
     }
+    if (target === 'program' && sel.current !== null) {
+      // From here the Korg may be in Program mode: no Combination is current, so no Layers edit (49) can go out.
+      sel.current = null;
+      for (const fn of listeners) fn(null, null);
+    }
     const r = await reply;
     if (r.ok) {
       setMode(target);
