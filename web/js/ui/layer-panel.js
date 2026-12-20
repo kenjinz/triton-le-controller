@@ -1,14 +1,7 @@
-// Layers panel: the selected Combination's 8 timbres as lanes over a 61-key piano, read from the Korg, with the
-// Original (Korg) | My version switch, Discard my edits, live editing of the selected lane and the sound names read.
-// Shape: mountLayerPanel(root, deps) -> { refresh() }.
-//
-// Korg traffic from this panel is one request at a time: while a read, a switch, an edit send (`49`) or the sound
-// names read is in flight, nothing else is sent from here, and a read whose Combination is no longer selected is
-// dropped (the newest selection is read next). Edits are sent through a 150 ms throttle into a one-slot queue (latest
-// wins); any selection change empties both, and a queued edit is only sent while its Combination is still selected.
-
+// The workspace reads one Combination at a time. One live editor follows the selection,
+// so a queued edit never sends another Combination's data to the current buffer.
 import { parseCombiId } from '../korg.js';
-import { displayName } from '../nav.js';
+import { mountWorkspace } from './layer-workspace.js';
 import { setLayer, discardLayer } from '../store.js';
 import { parseTimbres } from '../korg-sysex.js';
 import { readCombi, sendLive } from '../korg-live.js';
@@ -42,7 +35,6 @@ const octaveText = st => (st % 12 === 0 ? `${st > 0 ? '+' : ''}${st / 12}` : `${
 
 export function mountLayerPanel(root, { combis, getData, setData, selection, midi = null, sysex = false, onLayersChanged = () => {},
   namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData }) }) {
-  const byId = new Map(combis.map(c => [c.id, c]));
   const geometry = keyGeometry(KEYS.low, KEYS.high);
   const state = {
     id: null,          // the Combination shown
@@ -50,6 +42,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     reading: false,
     switching: false,
     sending: false,    // an edit (`49`) is in flight
+    activation: null,   // last lane requested while a short MIDI operation completes
     stale: false,      // the selection changed while busy: read again when free
     error: '',         // read failure (replaces the lanes)
     lineError: '',     // the Korg did not take my version or an edit
@@ -61,15 +54,12 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   };
 
   // ---------------------------------------------------------------- static structure
-  const idEl = el('span', { className: 'layers-id' });
-  const nameEl = el('span', { className: 'layers-name' });
   const originalBtn = el('button', { type: 'button', className: 'original' }, 'Original (Korg)');
   const mineBtn = el('button', { type: 'button', className: 'mine' }, 'My version');
   const switchEl = el('div', { className: 'switch', role: 'group', 'aria-label': 'Which version plays' }, originalBtn, mineBtn);
   const notSaved = el('span', { className: 'not-saved' }, 'not saved to the Korg');
   const discardBtn = el('button', { type: 'button', className: 'discard link' }, 'Discard my edits');
-  const top = el('div', { className: 'layers-top' },
-    el('div', { className: 'layers-lcd' }, idEl, nameEl), switchEl, notSaved, el('span', { className: 'spacer' }), discardBtn);
+  const controls = el('div', { className: 'layer-controls' }, switchEl, notSaved, discardBtn);
 
   const status = el('p', { className: 'layers-status', role: 'status' });
   const readAgain = el('button', { type: 'button', className: 'quiet read-again', hidden: true }, 'Read again');
@@ -105,8 +95,14 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     el('span', { className: 'ed-group' }, el('b', {}, 'Octave'), octDown, octaveEl, octUp));
   const body = el('div', { className: 'layers-body' }, lanes, pianoRow, editor);
 
-  root.replaceChildren(top, el('div', { className: 'layers-message' }, status, readAgain, el('span', { className: 'spacer' }),
-    namesStatus, readNamesBtn), switchErrorEl, body);
+  const live = el('div', { className: 'live-editor' }, status, readAgain, switchErrorEl, body);
+  const names = el('div', { className: 'layers-message' }, namesStatus, readNamesBtn);
+  const workspace = mountWorkspace(root, { el, combis, getData, selection, controls, live, names,
+    preview, activate, request: card => {
+      if (card.id === selection.current) follow(card.id);
+      else load();
+    } });
+  const { cards } = workspace;
 
   // ---------------------------------------------------------------- data
   const entry = () => (state.id ? getData().layers[state.id] : undefined);
@@ -130,9 +126,6 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
 
   // ---------------------------------------------------------------- rendering
   function renderTop() {
-    const c = state.id && byId.get(state.id);
-    idEl.textContent = state.id ?? '';
-    nameEl.textContent = c ? displayName(c, getData()) : '';
     const ready = Boolean(state.record);
     switchEl.hidden = !ready && !state.reading;
     const mine = usingMine();
@@ -150,14 +143,13 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   const selectable = (t, ch) => isEditable(t, ch).editable && t.bottom <= t.top && Boolean(spanOf(geometry, t.bottom, t.top));
 
   function renderBar(t, colour, editable, n, grips) {
-    const label = programLabel(t.bank, t.program, getData().programs);
     const reason = editable.editable ? null : el('span', { className: 'lane-reason' }, editable.reason);
     const span = t.bottom <= t.top ? spanOf(geometry, t.bottom, t.top) : null;
     if (!span) {
       // Plays no key of the 61: a stub at the nearer edge, with its real range.
       const high = t.bottom > KEYS.high && t.bottom <= t.top;
       return el('div', { className: `lane-stub ${high ? 'high' : 'low'}`, title: range(t) },
-        el('span', { className: 'lane-label' }, label), ` · ${range(t)}`, reason ?? '');
+        range(t), reason ?? '');
     }
     const grip = (end, field) => (grips
       ? el('span', { className: `grip ${end}`, title: `Drag: ${field === 'bottom' ? 'lowest' : 'highest'} key`, dataset: { t: String(n), field } })
@@ -165,7 +157,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     const bar = el('div', { className: 'lane-bar', title: range(t) },
       grip('low', 'bottom'),
       span.clippedLow ? el('span', { className: 'clip-low', title: `continues below ${noteName(KEYS.low)}` }, '◂') : '',
-      el('span', { className: 'lane-label' }, label), reason ?? '',
+      range(t), reason ?? '',
       span.clippedHigh ? el('span', { className: 'clip-high', title: `continues above ${noteName(KEYS.high)}` }, '▸') : '',
       grip('high', 'top'));
     bar.style.left = `${span.left}%`;
@@ -181,28 +173,34 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
       return;
     }
     body.hidden = false;
-    const ch = globalChannel();
     const timbres = parseTimbres(shownRecord());
+    draw(lanes, piano, timbres, true);
+    renderEditor(timbres);
+  }
+
+  function draw(lanes, piano, timbres, active) {
+    const ch = globalChannel();
     const colours = zoneColours(timbres, ch);
-    if (state.selected && !selectable(timbres[state.selected - 1], ch)) state.selected = null;
+    if (active && state.selected && !selectable(timbres[state.selected - 1], ch)) state.selected = null;
     const editing = canEdit();
     lanes.replaceChildren(...timbres.map((t, i) => {
       const n = i + 1;
       const editable = isEditable(t, ch);
+      const label = programLabel(t.bank, t.program, getData().programs);
       // INT <-> Off. EXT/EX2 keep their status; an INT timbre on another channel can still be switched Off (and on).
       const box = el('input', {
-        type: 'checkbox', checked: t.status !== OFF, disabled: !editing || (t.status !== 0 && t.status !== OFF),
+        type: 'checkbox', checked: t.status !== OFF, disabled: (active ? !editing : locked()) || (t.status !== 0 && t.status !== OFF),
         'aria-label': `T${n} on`,
       });
       return el('div', {
-        className: `lane${editable.editable ? '' : ' greyed'}${t.status === OFF ? ' off' : ''}${n === state.selected ? ' sel' : ''}`,
+        className: `lane${editable.editable ? '' : ' greyed'}${t.status === OFF ? ' off' : ''}${active && n === state.selected ? ' sel' : ''}`,
         role: 'listitem', dataset: { t: String(n) },
       },
-      el('span', { className: 'lane-head' }, el('span', { className: 'lane-t' }, `T${n}`), box),
-      el('div', { className: 'lane-track' }, renderBar(t, colours[i], editable, n, editing && selectable(t, ch))),
+      el('span', { className: 'lane-head' }, el('span', { className: 'lane-t' }, `T${n}`), box,
+        el('button', { type: 'button', className: 'lane-label', title: label, disabled: !selectable(t, ch) }, label)),
+      el('div', { className: 'lane-track' }, renderBar(t, colours[i], editable, n, active && editing && selectable(t, ch))),
       el('span', { className: 'lane-meta' }, `vol ${t.volume} · ${transposeLabel(t.transpose)}`));
     }));
-    renderEditor(timbres);
     const marks = new Map();
     timbres.forEach((t, i) => {
       if (!colours[i]) return;
@@ -264,7 +262,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     if (!selection.current) return 'Pick a combination first';
     if (!sysex) return NO_SYSEX;
     if (!midi) return NO_MIDI;
-    if (state.reading) return `Reading ${state.id} from the Korg…`;
+    if (state.reading && !state.record && !state.error) return `Reading ${state.id} from the Korg…`;
     return state.error;
   }
 
@@ -274,7 +272,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     status.classList.toggle('error', Boolean(state.error) || (Boolean(selection.current) && (!sysex || !midi)));
     status.hidden = !text;
     readAgain.hidden = !state.error || busy();
-    top.hidden = !state.id;
+    workspace.update(state.id);
     switchErrorEl.textContent = state.lineError;
     switchErrorEl.hidden = !state.lineError;
     renderTop();
@@ -288,48 +286,112 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
     state.id = id;
   }
 
+  // Inactive sections use the same lane renderer. Starting an edit moves the
+  // live controls into that section only after its Program Change succeeds.
+  function preview(card) {
+    const { id, content, record } = card;
+    if (!record) {
+      const error = card.error || (!sysex ? NO_SYSEX : !midi ? NO_MIDI : '');
+      content.replaceChildren(el('p', { className: 'layers-status' }, error || 'Reading ' + id + '…'));
+      if (card.error) {
+        const retry = el('button', { type: 'button', className: 'quiet' }, 'Read again');
+        retry.onclick = () => { card.error = ''; load(); };
+        content.append(retry);
+      }
+      return;
+    }
+    if (!card.lanes) {
+      card.lanes = el('div', { className: 'lanes', role: 'list', 'aria-label': id + ' timbres' });
+      const row = pianoRow.cloneNode(false);
+      const keys = el('div', { className: 'lane-track' });
+      row.append(el('span', { className: 'lane-head' }), keys, el('span', { className: 'lane-meta' }));
+      card.piano = mountPiano(keys, KEYS);
+      card.body = el('div', { className: 'layers-body' }, card.lanes, row);
+      card.lanes.onclick = e => {
+        const lane = e.target.closest('.lane');
+        if (!lane || e.target.type === 'checkbox') return;
+        const n = Number(lane.dataset.t);
+        if (selectable(card.timbres[n - 1], globalChannel())) activate(card, n);
+      };
+      card.lanes.onchange = e => {
+        if (e.target.type === 'checkbox') activate(card, Number(e.target.closest('.lane').dataset.t), e.target.checked ? 0 : OFF);
+      };
+    }
+    if (content.firstChild !== card.body) content.replaceChildren(card.body);
+    const e = getData().layers[id];
+    const key = [record, e, getData().programs, globalChannel(), locked()];
+    if (card.key && key.every((v, i) => v === card.key[i])) return;
+    card.key = key;
+    card.timbres = parseTimbres(e?.use === 'mine' ? applyOverrides(record, e.overrides) : record);
+    draw(card.lanes, card.piano, card.timbres, false);
+  }
+
+  async function activate(card, n, status) {
+    const { id } = card;
+    card.key = null;
+    if (busy() || selection.pending) {
+      if (busy() && !namesReader.running && !selection.pending) state.activation = { card, n, status };
+      render();
+      return;
+    }
+    const sent = await selection.select(id);
+    if (!sent || selection.current !== id || selection.pending || !cards.has(id)) { render(); return; }
+    if (n && state.live?.id === id && state.live.live) await state.live.live;
+    if (state.id !== id || selection.current !== id || selection.pending || root.hidden || cards.get(id) !== card) return;
+    if (n) {
+      selectLane(n);
+      if (!editor.hidden) editor.scrollIntoView({ block: 'nearest' });
+    }
+    if (status !== undefined) edit(n, { status }, { final: true });
+  }
+
   async function load() {
-    if (busy()) { state.stale = true; return; }
-    for (;;) {
-      const id = selection.current;
-      show(id);
-      state.record = null;
-      state.error = '';
-      if (!id || !sysex || !midi) { render(); return; }
+    if (busy()) { state.stale = true; render(); return; }
+    while (!root.hidden) {
+      state.stale = false;
+      const current = cards.get(selection.current);
+      const card = current && !current.record && !current.error ? current :
+        [...cards.values()].find(c => !c.content.hidden && !c.record && !c.error);
+      if (!card || !sysex || !midi) { render(); resumeActivation(); return; }
+      const { id } = card;
       state.reading = true;
       render();
       const { bank, number } = parseCombiId(id);
       const { record, error } = await readCombi(midi, midi.channel, bank, number);
       state.reading = false;
-      if (selection.current !== id) {
-        if (root.hidden) { state.id = null; render(); return; }   // read when shown again
-        continue;                                                    // latest wins
-      }
-      state.stale = false;
-      state.record = record;
-      state.error = record ? '' : error;
+      if (cards.get(id) !== card) continue;
+      card.record = record;
+      card.error = record ? '' : error;
       const e = getData().layers[id];
       if (record && e) setData(setLayer(getData(), id, { ...e, base: record }));
-      remember(id);
-      render();
-      return;
+      if (state.id === id) {
+        state.record = record;
+        state.error = card.error;
+        remember(id);
+      }
     }
   }
 
   // What the Korg is known to play for `id` now: an edit the Korg refuses goes back to this.
   function remember(id) { state.confirmed = { id, entry: getData().layers[id] }; }
 
+  function resumeActivation() {
+    const next = state.activation;
+    if (!next || busy()) return;
+    state.activation = null;
+    if (!root.hidden && cards.get(next.card.id) === next.card) activate(next.card, next.n, next.status);
+  }
+
   function afterBusy() {
-    if (!state.stale) { render(); return; }
+    if (state.id && state.confirmed?.id !== state.id) remember(state.id);
+    if (!state.stale) { render(); resumeActivation(); return; }
     state.stale = false;
-    if (root.hidden) { state.id = null; state.record = null; render(); return; }   // read when shown again
+    if (root.hidden) return;
     load();
   }
 
   // Forget edits not sent yet (a selection change, a switch, the names read).
   function dropUnsent() { sender.cancel(); state.pending = null; }
-
-  const needsRead = () => Boolean(selection.current) && (selection.current !== state.id || !state.record);
 
   // ---------------------------------------------------------------- the switch and discard
   async function playVersion(use) {
@@ -495,7 +557,7 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   originalBtn.addEventListener('click', () => playVersion('original'));
   mineBtn.addEventListener('click', () => playVersion('mine'));
   discardBtn.addEventListener('click', discard);
-  readAgain.addEventListener('click', () => { state.error = ''; load(); });
+  readAgain.addEventListener('click', () => { cards.get(state.id).error = state.error = ''; load(); });
   readNamesBtn.addEventListener('click', readNames);
   readNamesInline.addEventListener('click', readNames);
 
@@ -542,19 +604,31 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
   });
 
   selection.subscribe((id, live) => {
+    state.activation = null;
     state.live = { id, live };
     dropUnsent();   // ordering guard: no edit of the previous selection goes out after this one
     endDrag();
-    if (busy()) { if (id !== state.id) state.stale = true; return; }   // our own select, or one to read afterwards
-    if (root.hidden) { if (id !== state.id) state.id = null; return; }  // read when shown
-    if (needsRead()) load(); else render();   // the same Combination again: re-read only if it failed
+    if (root.hidden || (selection.pending && selection.pending !== id)) return;
+    follow(id);
   });
 
+  function follow(id) {
+    const card = id && workspace.ensure(id);
+    if (id !== state.id || state.record !== (card?.record ?? null) || state.error !== (card?.error ?? '')) {
+      show(id);
+      state.record = card?.record ?? null;
+      state.error = card?.error ?? '';
+      if (id && !state.sending) remember(id);
+    }
+    load();
+  }
+
   function refresh() {
-    if (root.hidden || busy()) { render(); return; }
-    if (needsRead()) load(); else render();
+    if (root.hidden) return;
+    if (selection.current === state.id && !cards.has(state.id)) { load(); return; }
+    follow(selection.current);
   }
 
   render();
-  return { refresh };
+  return { refresh, open: workspace.open };
 }

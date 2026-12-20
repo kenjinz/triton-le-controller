@@ -3,10 +3,18 @@
 // Shape: createNamesReader({ getMidi, sysex, getData, setData }) -> { running, text, error, read(), subscribe(fn) }.
 
 import { readProgramBanks } from './korg-live.js';
-import { setProgramBank } from './store.js';
-import { PROGRAM_BANKS } from './korg.js';
+import { syncNames } from './korg-sync.js';
+import { setProgramBank, setKorgBank, setKorgCategories } from './store.js';
+import { BANKS, PROGRAM_BANKS } from './korg.js';
 
 export const hasProgramNames = data => PROGRAM_BANKS.some(b => data?.programs?.[b]);
+
+export function nameBanks(data, refresh = false) {
+  return {
+    combinations: BANKS.filter(b => refresh || !data.korg.banks[b]),
+    programs: PROGRAM_BANKS.filter(b => refresh || !data.programs[b]),
+  };
+}
 
 export function createNamesReader({ getMidi, sysex, getData, setData, timeouts = {} }) {
   const listeners = new Set();
@@ -16,7 +24,8 @@ export function createNamesReader({ getMidi, sysex, getData, setData, timeouts =
     text: '',      // progress while running, or the error afterwards
     error: false,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    async read() {
+    async read({ combinations = [], programs = PROGRAM_BANKS } = {}) {
+      if (!combinations.length && !programs.length) return;
       const midi = getMidi();
       if (reader.running || !midi || !sysex) return;
       reader.running = true;
@@ -25,8 +34,18 @@ export function createNamesReader({ getMidi, sysex, getData, setData, timeouts =
       notify();
       let error = 'something went wrong. Try again.';   // kept if the read throws
       try {
+        const channel = midi.channel;
+        if (combinations.length) {
+          const result = await syncNames(midi, {
+            channel, banks: combinations, timeouts,
+            onProgress: text => { reader.text = text; notify(); },
+            onCategories: names => setData(setKorgCategories(getData(), names)),
+            onBank: (bank, list, date) => { setData(setKorgBank(getData(), bank, list, date)); notify(); },
+          });
+          if (result.error || !programs.length) { error = result.error; return; }
+        }
         ({ error } = await readProgramBanks(midi, {
-          channel: midi.channel, banks: PROGRAM_BANKS, timeouts,
+          channel, banks: programs, timeouts,
           onProgress: text => { reader.text = text; notify(); },
           onBank: (bank, names) => { setData(setProgramBank(getData(), bank, names, new Date().toISOString())); notify(); },
         }));

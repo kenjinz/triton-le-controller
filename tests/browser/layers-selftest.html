@@ -27,11 +27,11 @@
   const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
   const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
   const $ = s => document.querySelector(s);
-  const L = s => document.querySelector('#layers-root ' + s);
+  const L = s => document.querySelector('#layers-root ' + (s.startsWith('.names-') || s === '.read-names' ? '' : '.is-live ') + s);
   const lane = t => L(`.lane[data-t="${t}"]`);
   const saved = () => JSON.parse(localStorage.getItem('tritonle.v1'));
   const pick = async id => { $(`.pick[data-id="${id}"]`).click(); await wait(); };
-  const pressed = () => [...document.querySelectorAll('#layers-root .switch button')].map(b => `${b.textContent}=${b.getAttribute('aria-pressed')}`).join(', ');
+  const pressed = () => [...document.querySelectorAll('#layers-root .is-live .switch button')].map(b => `${b.textContent}=${b.getAttribute('aria-pressed')}`).join(', ');
   const isDump = m => m.startsWith('f0 42 33 63 49 00');
   try {
     const fake = await import('/tests/helpers/fake-korg.js');
@@ -64,7 +64,7 @@
     check('reading text while the Korg answers', L('.layers-status').textContent === 'Reading A000 from the Korg…', L('.layers-status').textContent);
     await wait(100);
     check('opening Layers reads A000 (1D kind 2)', JSON.stringify(SENT) === '["f0 42 33 63 1d 20 00 00 f7"]', JSON.stringify(SENT));
-    check('8 lanes', document.querySelectorAll('#layers-root .lane').length === 8);
+    check('8 lanes', document.querySelectorAll('#layers-root .is-live .lane').length === 8);
     check('top bar shows A000 and its name', L('.layers-id').textContent === 'A000' && L('.layers-name').textContent.length > 0,
       L('.layers-id').textContent + ' ' + L('.layers-name').textContent);
     check('T1 label A001 (no program names yet)', lane(1).querySelector('.lane-label').textContent === 'A001', lane(1).querySelector('.lane-label').textContent);
@@ -168,11 +168,11 @@
     check('silent Korg: switch not usable while reading', L('.switch').hidden || L('.switch .mine').disabled);
     await wait(2200);
     check('silent Korg: no-answer text, nothing editable', L('.layers-status').textContent === 'No reply for A003. Try again.'
-      && !document.querySelector('#layers-root .lane') && L('.switch').hidden, L('.layers-status').textContent);
+      && !document.querySelector('#layers-root .is-live .lane') && L('.switch').hidden, L('.layers-status').textContent);
     window.KORG_SILENT = false;
     SENT.length = 0;
     L('.read-again').click(); await wait(100);
-    check('Read again works once the Korg answers', SENT.includes('f0 42 33 63 1d 20 03 00 f7') && document.querySelectorAll('#layers-root .lane').length === 8);
+    check('Read again works once the Korg answers', SENT.includes('f0 42 33 63 1d 20 03 00 f7') && document.querySelectorAll('#layers-root .is-live .lane').length === 8);
 
     // ---------------------------------------------------------------- editing (A003, no entry: Original showing)
     const { decode7, parseTimbres } = await import('/web/js/korg-sysex.js');
@@ -400,9 +400,59 @@
     fakeSelection.current = 'A010'; for (const fn of fakeSelection.listeners) fn('A010', null);
     await wait();
     check('no SysEx: selecting a combination still works, no SysEx sent', JSON.stringify(SENT) === '["b3 00 00","b3 20 00","c3 0a"]'
-      && $('.lcd-id').textContent === 'A010' && spare.querySelector('.layers-id').textContent === 'A010'
+      && $('.lcd-id').textContent === 'A010' && spare.querySelector('.is-live .layers-id').textContent === 'A010'
       && spare.textContent.includes('Showing layers needs full MIDI control (SysEx)'), JSON.stringify(SENT));
     spare.remove();
+
+    // Open two combinations, compare silently and edit both without losing the first edit.
+    const card = id => $('.layer-card[data-id="' + id + '"]');
+    const tile = id => $('.pick[data-id="' + id + '"]');
+    const mouse = (node, type, detail = 0) => node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail }));
+    SENT.length = 0;
+    mouse(tile('A020'), 'click', 1); mouse(tile('A020'), 'click', 2); mouse(tile('A020'), 'dblclick', 2);
+    await wait(120);
+    check('double-click opens layers with one selection', !$('#layers-root').hidden && L('.layers-id').textContent === 'A020'
+      && SENT.filter(m => m === 'c3 14').length === 1, JSON.stringify(SENT));
+    lane(1).click(); slide(77, 'change'); await wait(200);
+    $('#tab-combis').click();
+    SENT.length = 0;
+    mouse(tile('A021'), 'contextmenu');
+    const actions = [...document.querySelectorAll('.combi-menu button')];
+    check('context menu actions', actions.map(b => b.textContent).join('|') === 'View layers|Add to Layers for comparison|Rename|Add to favourites');
+    actions[1].click(); await wait(120);
+    check('compare reads only, keeps both open with names', SENT.length === 1 && SENT[0].includes(' 1d 20 15 ')
+      && card('A020').querySelectorAll('.lane').length === 8 && card('A021').querySelector('.lane-label').textContent.includes('Prog'), JSON.stringify(SENT));
+    card('A021').querySelector('.lane').click(); await wait(100);
+    check('clicking a comparison lane activates its editor', L('.layers-id').textContent === 'A021' && !L('.layer-editor').hidden);
+    slide(59, 'change'); await wait(200);
+    card('A020').querySelector('.lane').click(); await wait(150);
+    check('both edits survive switching back', E('.volume').value === '77' && saved().layers.A021.overrides.t1.volume === 59
+      && sentT(dumps().at(-1), 1).volume === 77);
+    SENT.length = 0;
+    $('.collapse-all').click();
+    card('A021').querySelector('.layers-lcd').click();
+    check('expand independently without changing sound', card('A020').querySelector('.layer-content').hidden
+      && !card('A021').querySelector('.layer-content').hidden && !SENT.length);
+    card('A021').querySelector('.layer-remove').click();
+    check('removing a section keeps edits', !card('A021') && saved().layers.A021.overrides.t1.volume === 59);
+    $('.layer-add').click();
+    const search = $('.layer-picker input');
+    search.value = 'A021'; fire(search, 'input');
+    $('.layer-results button').click(); await wait(120);
+    check('picker restores saved layers', card('A021').querySelector('.lane-meta').textContent.includes('59'));
+    card('A021').querySelector('.layer-select').click(); await wait(120);
+    check('Select activates combination', L('.layers-id').textContent === 'A021');
+    $('#tab-combis').click();
+    mouse(tile('A020'), 'contextmenu');
+    $('.combi-menu button').click(); await wait(120);
+    check('View layers reopens a collapsed section once and plays it', L('.layers-id').textContent === 'A020'
+      && !card('A020').querySelector('.layer-content').hidden && document.querySelectorAll('.layer-card[data-id="A020"]').length === 1);
+    card('A021').querySelector('.lane[data-t="3"] input').click(); await wait(180);
+    check('comparison checkbox changes only its own combination', L('.layers-id').textContent === 'A021'
+      && saved().layers.A021.overrides.t3.status === 0 && !saved().layers.A020.overrides.t3);
+    card('A021').querySelector('.layer-remove').click();
+    $('#tab-combis').click(); $('#tab-layers').click(); await wait(50);
+    check('closed selected section stays closed across tabs', !card('A021') && saved().layers.A021.overrides.t1.volume === 59);
   } catch (e) {
     failed++; lines.push('FAIL exception: ' + e.stack);
   }
