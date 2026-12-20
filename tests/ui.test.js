@@ -17,8 +17,15 @@ const EDGE = [
 ].find(existsSync);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
+// A real-time page holds its load event with <img src="/__hold"> and ends it with fetch('/__release') once its result
+// is written; headless Edge reads the DOM at the load event. The hold gives up after 30 s.
 function serve() {
+  const held = new Set();
+  const release = () => { for (const r of held) r.writeHead(204).end(); held.clear(); };
   const server = createServer(async (req, res) => {
+    const route = new URL(req.url, 'http://x').pathname;
+    if (route === '/__hold') { held.add(res); setTimeout(release, 30_000).unref(); return; }
+    if (route === '/__release') { release(); res.writeHead(204).end(); return; }
     const path = normalize(join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
     if (!path.startsWith(ROOT)) { res.writeHead(403).end(); return; }
     try {
@@ -31,9 +38,13 @@ function serve() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-function dumpDom(url, profile) {
+// Virtual time makes the fake-MIDI pages fast and deterministic, but real audio never runs under it: a `realTime` page
+// runs on the real clock and holds its load event until done (see serve()).
+function dumpDom(url, profile, realTime = false) {
+  const clock = realTime ? [] : ['--virtual-time-budget=20000'];
   return new Promise((resolve, reject) => execFile(EDGE,
-    ['--headless', '--disable-gpu', '--virtual-time-budget=20000', `--user-data-dir=${profile}`, '--dump-dom', url],
+    ['--headless', '--disable-gpu', ...clock, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+      '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, '--dump-dom', url],
     { timeout: 90_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => (err && !stdout ? reject(err) : resolve(stdout))));
 }
 
@@ -44,14 +55,16 @@ const PAGES = [
   { page: 'ui-selftest.html', min: 25 },
   { page: 'layers-selftest.html', min: 15 },
   { page: 'programs-selftest.html', min: 8 },
+  { page: 'listen-selftest.html', min: 20 },
+  { page: 'listen-capture-selftest.html', min: 4, realTime: true },
 ];
 
-for (const { page, min } of PAGES) {
+for (const { page, min, realTime } of PAGES) {
   test(`browser self-test ${page} (headless Edge, fake MIDI port)`, { skip: !EDGE && 'Microsoft Edge not installed', timeout: 120_000 }, async () => {
     const server = await serve();
     const profile = await mkdtemp(join(tmpdir(), 'tritonle-ui-'));
     try {
-      const dom = await dumpDom(`http://127.0.0.1:${server.address().port}/tests/browser/${page}`, profile);
+      const dom = await dumpDom(`http://127.0.0.1:${server.address().port}/tests/browser/${page}`, profile, realTime);
       const match = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
       assert.ok(match, `${page} produced no result`);
       const lines = unescape(match[1]).split('\n');

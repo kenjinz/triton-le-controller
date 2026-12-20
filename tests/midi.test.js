@@ -250,3 +250,17 @@ test('listen: messages from every input, clock filtered, new inputs attached', (
   usb.onmidimessage({ data: Uint8Array.from([0xC0, 3]) });
   assert.deepEqual(got, [[0xB3, 82, 127], [0xC0, 3]]);
 });
+
+test('sendTimed passes Web MIDI timestamps relative to now; other sends stay untimed', async () => {
+  const stamps = [];
+  const port = { id: 'q', name: 'QUAD-CAPTURE', sent: [], send(bytes, ts) { this.sent.push(bytes); stamps.push(ts); } };
+  const midi = new MidiController(fakeAccess([port]), {});
+  const before = performance.now();
+  assert.equal(await midi.sendTimed([{ at: 0, bytes: [0x93, 60, 100] }, { at: 1500, bytes: [0x83, 60, 64] }], 50), true);
+  const after = performance.now();
+  assert.deepEqual(port.sent, [[0x93, 60, 100], [0x83, 60, 64]]);
+  assert.ok(stamps[0] >= before + 50 && stamps[0] <= after + 50, String(stamps[0]));
+  assert.equal(stamps[1] - stamps[0], 1500);
+  await midi.panic();
+  assert.equal(stamps[2], undefined);
+});

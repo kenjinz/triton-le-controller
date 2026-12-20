@@ -41,6 +41,14 @@ export function selectProgramMessages(channel, bank, number) {
   return [[0xB0 | ch, 0x00, 0x00], [0xB0 | ch, 0x20, bankIndex], [0xC0 | ch, number]];
 }
 
+// [Note On, Note Off] for one key, used by the Listen tab's test phrases.
+export function noteMessages(channel, note, velocity) {
+  const ch = statusChannel(channel);
+  if (!Number.isInteger(note) || note < 0 || note > 127) throw new RangeError(`Bad note: ${note}`);
+  if (!Number.isInteger(velocity) || velocity < 1 || velocity > 127) throw new RangeError(`Bad velocity: ${velocity}`);
+  return [[0x90 | ch, note, velocity], [0x80 | ch, note, 0x40]];
+}
+
 export function panicMessages(channel) {
   const ch = statusChannel(channel);
   return [[0xB0 | ch, 120, 0], [0xB0 | ch, 123, 0]];

@@ -360,3 +360,35 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
 .layer-editor .oct-down, .layer-editor .oct-up { padding: 2px 10px; cursor: pointer; }
 .layer-editor button:disabled, .layer-editor input:disabled { opacity: 0.5; cursor: default; }
 .layer-editor .read-names-inline { padding: 3px 10px; color: var(--ink-soft); }
+
+/* ---------------------------------------------------------------- Listen tab */
+.listen-setup, .listen-actions { align-items: center; }
+.listen-field { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); }
+.listen-field select {
+  padding: 5px 8px; border: 1px solid #9aa0a6; border-radius: var(--radius-key); background: var(--surface); max-width: 320px;
+}
+.listen-check { display: flex; align-items: center; gap: 6px; color: var(--ink-soft); cursor: pointer; }
+.meters { display: grid; gap: 4px; min-width: 200px; }
+.meter { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+.meter-bar { flex: 1; height: 8px; border-radius: 4px; background: #b7bcc1; overflow: hidden; }
+.meter-fill { display: block; height: 100%; width: 0; background: #2f9e57; transition: width 60ms linear; }
+.meter-fill.hot { background: var(--led); }
+.listen-play {
+  padding: 7px 18px; border: 1px solid var(--lcd-ink); border-radius: var(--radius-key); cursor: pointer;
+  background: var(--lcd-ink); color: var(--lcd); font-weight: 600;
+}
+.listen-play:disabled, .listen-free:disabled { opacity: 0.5; cursor: default; }
+.recordings { display: grid; gap: 12px; margin-top: 8px; }
+.recording {
+  padding: 12px 14px; border: 1px solid #a9aeb3; border-radius: 6px; background: var(--surface);
+  border-left: 6px solid #2f9e57;
+}
+.recording.level-silent, .recording.level-clipped { border-left-color: var(--led); }
+.recording.level-quiet { border-left-color: #d49a1f; }
+.recording header { margin-bottom: 6px; color: var(--ink-soft); }
+.recording header strong { color: var(--ink); }
+.recording .wave { display: block; width: 100%; height: 80px; background: #dfe9e7; border-radius: 4px; }
+.rec-levels { margin: 6px 0; color: var(--ink-soft); font-size: 0.92em; }
+.rec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.rec-actions audio { height: 34px; }
+.saved { color: var(--ink-soft); font-size: 0.92em; }

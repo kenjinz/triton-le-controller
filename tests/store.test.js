@@ -11,7 +11,7 @@ test('defaults', () => {
   assert.deepEqual(defaultData(), {
     version: 3, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
-    korg: { categories: [], banks: {} }, layers: {}, programs: {},
+    korg: { categories: [], banks: {} }, layers: {}, programs: {}, listen: { input: null, phrase: 'note' },
   });
   assert.deepEqual(loadData(mem()), defaultData());
 });
@@ -244,4 +244,12 @@ test('non-object overrides load as empty', () => {
     s.setItem(STORAGE_KEY, JSON.stringify({ layers: { A001: { ...entry(), overrides } } }));
     assert.deepEqual(loadData(s).layers.A001.overrides, {});
   }
+});
+
+test('listen settings: kept when valid, reset when not', () => {
+  const load = raw => { const s = mem(); s.setItem(STORAGE_KEY, JSON.stringify(raw)); return loadData(s); };
+  assert.deepEqual(load({ view: 'listen', listen: { input: 'dev1', phrase: 'chord' } }).listen, { input: 'dev1', phrase: 'chord' });
+  assert.equal(load({ view: 'listen' }).view, 'listen');
+  assert.deepEqual(load({ listen: { input: 5, phrase: 'nope' } }).listen, { input: null, phrase: 'note' });
+  assert.deepEqual(load({ listen: 'x' }).listen, { input: null, phrase: 'note' });
 });

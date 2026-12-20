@@ -123,6 +123,17 @@ export class MidiController {
     return this.#sendAll([bytes]);
   }
 
+  // Drops timed messages not sent yet (where the browser supports MIDIOutput.clear()); then panic() stops what sounds.
+  cancelTimed() {
+    try { this.#port?.clear?.(); } catch { /* not supported: panic() still ends the notes */ }
+  }
+
+  // [{ at, bytes }]: each message goes out `at` ms after the port is ready (+ leadMs), timed by the browser through
+  // Web MIDI timestamps, so a busy page can't stretch a test phrase.
+  sendTimed(events, leadMs = 0) {
+    return this.#sendAll(events.map(e => e.bytes), events.map(e => leadMs + e.at));
+  }
+
   // Ports that are present and not reported as disconnected.
   #livePorts() {
     return [...this.#access.outputs.values()].filter(p => p.state !== 'disconnected');
@@ -164,11 +175,15 @@ export class MidiController {
     return true;
   }
 
-  async #sendAll(messages) {
+  async #sendAll(messages, offsets = null) {
     if (!this.#port) return false;
     if (!(await this.#ensureOpen())) return false;
     try {
-      for (const bytes of messages) this.#port.send(bytes);
+      const base = offsets ? performance.now() : 0;
+      messages.forEach((bytes, i) => {
+        if (offsets) this.#port.send(bytes, base + offsets[i]);
+        else this.#port.send(bytes);
+      });
     } catch {
       this.#setStatus('busy');
       return false;

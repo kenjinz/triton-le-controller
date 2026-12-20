@@ -8,6 +8,7 @@ import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
 import { mountLayerPanel } from './ui/layer-panel.js';
 import { mountProgramPanel } from './ui/program-panel.js';
+import { mountListenPanel } from './ui/listen-panel.js';
 import { createNamesReader } from './program-names.js';
 
 const STATUS_TEXT = {
@@ -50,11 +51,13 @@ const views = {
   programs: document.getElementById('programs-root'),
   songs: document.getElementById('songs-root'),
   layers: document.getElementById('layers-root'),
+  listen: document.getElementById('listen-root'),
 };
 const panels = {};
 
 function showView(view) {
-  for (const [name, root] of Object.entries(views)) root.hidden = name !== view;
+  if (!views[view]) view = 'combis';   // a page without that tab (the self-tests)
+  for (const [name, root] of Object.entries(views)) if (root) root.hidden = name !== view;
   for (const t of tabs) {
     const on = t.dataset.view === view;
     t.classList.toggle('active', on);
@@ -98,6 +101,7 @@ async function start() {
   panels.programs = mountProgramPanel(views.programs, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   panels.layers = mountLayerPanel(views.layers, deps);
+  if (views.listen) panels.listen = mountListenPanel(views.listen, deps);
   showView(data.view);
 }
 
