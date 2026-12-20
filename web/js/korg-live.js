@@ -8,6 +8,7 @@ import { modeRequest, combiDumpRequest, programBankDumpRequest, currentCombiDump
 
 const PROGRAM_BANKS = ['A', 'B', 'C', 'D'];
 const NO_PORT = 'Could not send to the MIDI port. Check the port shown at the top.';
+export const NO_REPLY = 'The Korg did not answer.';   // liveReply's error when nothing came back
 const BANK_BYTES = 128 * PROGRAM_SIZE;
 const DEFAULT_TIMEOUTS = { mode: 2000, bank: 40000 };
 
@@ -17,7 +18,7 @@ export async function liveReply(midi, channel, timeoutMs = 2000) {
     const r = parseKorgReply(b, channel);
     return Boolean(r) && (r.func === 0x23 || r.func === 0x24 || r.func === 0x26);
   }, timeoutMs);
-  if (!bytes) return { ok: false, error: 'The Korg did not answer.' };
+  if (!bytes) return { ok: false, error: NO_REPLY };
   const reply = parseKorgReply(bytes, channel);
   const error = korgErrorText(reply);
   return error ? { ok: false, error: `${error}.` } : { ok: true, error: null };

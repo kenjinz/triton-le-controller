@@ -60,7 +60,7 @@ export function korgReply(request, { channel = 4, failBank = null, errorCode = 0
   if (request[1] !== 0x42 || request[2] !== g || request[3] !== 0x63) return null;
   const head = [0xF0, 0x42, g, 0x63];
   switch (request[4]) {
-    case 0x12: return [...head, 0x42, 0x00, 0x00, 0x02, 0x00, mode, 0xF7];
+    case 0x12: return [...head, 0x42, mode, 0x00, 0x02, 0x00, 0x00, 0xF7];   // as the real Korg: mode right after 42
     case 0x0E: return [...head, 0x51, 0x00, ...encode7(fakeGlobal()).slice(0, truncate === 'global' ? 300 : undefined), 0xF7];
     case 0x1D: {
       if ((request[5] & 0xF0) === 0x20) {

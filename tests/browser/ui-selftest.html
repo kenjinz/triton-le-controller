@@ -41,6 +41,8 @@
     await import('/web/js/app.js');
     await wait(200);
     check('status ready', $('#status').textContent === 'Ready', $('#status').textContent);
+    check('start-up asks the Korg its mode, once', JSON.stringify(SENT) === '["f0 42 33 63 12 f7"]', JSON.stringify(SENT));
+    SENT.length = 0;
     check('nothing claimed as current at start', $('.lcd').classList.contains('empty'));
 
     $('.pick[data-id="A003"]').click(); await wait();

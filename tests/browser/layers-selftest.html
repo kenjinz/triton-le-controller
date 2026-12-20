@@ -50,6 +50,8 @@
       A014: { base: fake.fakeCombi('A', 14), overrides: { t1: { volume: 60 } }, use: 'mine' } } }));
     await import('/web/js/app.js');
     await wait(200);
+    check('start-up asks the Korg its mode, once', JSON.stringify(SENT) === '["f0 42 33 63 12 f7"]', JSON.stringify(SENT));
+    SENT.length = 0;
 
     $('#tab-layers').click(); await wait();
     check('Layers tab shows only the layers panel', !$('#layers-root').hidden && $('#panel-root').hidden && $('#songs-root').hidden);
