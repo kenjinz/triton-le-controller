@@ -54,6 +54,7 @@
     SENT.length = 0;
 
     $('#tab-layers').click(); await wait();
+    check('Read sound names button shows while names are missing, before a combination is read', L('.read-names') && !L('.read-names').hidden);
     check('Layers tab shows only the layers panel', !$('#layers-root').hidden && $('#panel-root').hidden && $('#songs-root').hidden);
     check('nothing selected → Pick a combination first', $('#layers-root').textContent.includes('Pick a combination first'), $('#layers-root').textContent);
     check('nothing selected → nothing sent', SENT.length === 0, JSON.stringify(SENT));

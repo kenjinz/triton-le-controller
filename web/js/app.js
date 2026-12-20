@@ -7,6 +7,7 @@ import { createSelection } from './selection.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
 import { mountLayerPanel } from './ui/layer-panel.js';
+import { createNamesReader } from './program-names.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
@@ -89,7 +90,8 @@ async function start() {
   if (midi && sysex) selection.checkMode();   // Program mode is switched back on the first Combination
   // The Layers switch and Discard change which Combinations play my version: the ✎ marks elsewhere follow.
   const onLayersChanged = () => { panels.combis?.refresh(); panels.songs?.refresh(); };
-  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged };
+  const namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData });
+  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader };
   panels.combis = mountCombiPanel(views.combis, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   panels.layers = mountLayerPanel(views.layers, deps);
