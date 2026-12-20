@@ -19,7 +19,12 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 - **Layers** tab: see the selected combination's 8 layers (timbres) as bars over a 61-key piano, and change them live:
   drag a layer's key range, pick its sound (Program), set volume and octave, switch it on or off. Switch between
   **Original (Korg)** and **My version** to compare; your version also plays from the grid, Songs and the footswitch
-  (✎ mark). **Read sound names from Korg** reads the Program names once (about 1½ minutes).
+  (✎ mark). Lanes show the Program name next to its number (`B036 Slow Choir ST`) once the names are read.
+- **Programs** tab: try single sounds on their own. Bank buttons A–D, a tile per Program with its name, and a search
+  box over all four banks. Click a tile and play: the app switches the keyboard to Program mode and selects it. Picking
+  any Combination (Combinations, Songs, footswitch, Layers) switches back to Combination mode by itself.
+  **Read sound names from Korg** reads the Program names once (about 1½ minutes); the names are shared with the Layers
+  tab, where the button shows whenever names are missing.
 - Never writes to the keyboard's memory. Layer edits only change the sound currently playing (Current Combination
   dump); selecting the combination again on the keyboard brings back its stored version.
 - Listens to the keyboard's MIDI OUT (and any other MIDI input) for the footswitch and for name replies.
@@ -52,7 +57,8 @@ while the Songs tab is open.
 - A USB MIDI interface. Developed with a Roland QUAD-CAPTURE; any interface works (choose it in the **Output** list).
 - Windows with **Microsoft Edge** or Google Chrome (Web MIDI).
 - Python 3 (only to run the tiny local web server and the optional test scripts).
-- The keyboard must be in **Combination mode**.
+- The keyboard can be in either mode: the app asks at start and switches when needed (Combination mode for the
+  Combinations, Songs and Layers tabs, Program mode for the Programs tab).
 - For **Read names from Korg**: Global "Enable Exclusive" ON on the keyboard.
 
 ## Run it
@@ -80,6 +86,15 @@ Selecting a Combination sends three standard MIDI messages on the Global channel
 
 Reading names or switching modes needs Korg SysEx, which only works when **Global → MIDI → Enable Exclusive** is on.
 See [FINDINGS.md](FINDINGS.md) for everything that was tested on the hardware.
+
+## Programs tab
+
+Click a Program tile to hear it. The first click sends **Mode Change** (`F0 42 33 63 4E 02 F7`); the keyboard answers
+`23` and the app then sends Bank Select (CC#0 = 0, CC#32 = 0–3 for banks A–D) and Program Change. If the keyboard does
+not confirm the mode change, the app says so and does not claim the sound is playing. Choosing a Combination anywhere
+sends `4E 00` first. Nothing is written to the keyboard's memory. With no names read yet, press the big
+**Read sound names from Korg** button (about 1½ minutes, banks A–D, Enable Exclusive ON); **Read names again** refreshes them.
+The GM banks have no stored names and are not listed.
 
 ## Read names from the keyboard
 
@@ -122,6 +137,7 @@ These talk to the real keyboard and ask you what you hear, so they are not part 
 | `tests/hardware/midi_send_test.py` | Notes, Device Inquiry, bank/program change |
 | `tests/hardware/midi_probe_test.py` | Korg SysEx and mode-change probe |
 | `tests/hardware/midi_mode_check.py` | Listening check: Combination vs Program mode |
+| `tests/hardware/midi_program_mode_probe.py` | Mode Change to Program and back, Programs A–D by ear (the Programs tab relies on it) |
 
 ## Project layout
 

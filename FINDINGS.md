@@ -1,6 +1,6 @@
 # KORG TRITON Le – MIDI Control: Findings & Proposal
 
-_Last updated: 2026-12-19 (Enable Exclusive turned ON and saved)_
+_Last updated: 2026-12-20 (Program mode switching confirmed; Programs tab added)_
 
 ## 1. Goal
 
@@ -26,6 +26,7 @@ immediately.
 | 3 | `tests/hardware/midi_probe_test.py` | 2026-12-19 | Korg SysEx requests, mode-change A/B listening test, Combination check |
 | 4 | `tests/hardware/midi_split_probe.py` | 2026-12-19 | Split/layer without SysEx: other MIDI channels, Local Control Off |
 | 5 | `tests/hardware/midi_exclusive_check.py` | 2026-12-19 | Is Enable Exclusive on? (Mode Request; `--watch` while setting it blind) |
+| 6 | `tests/hardware/midi_program_mode_probe.py` | 2026-12-20 | Mode Change to Program and back; select Programs A–D by ear; names checked by Program dump |
 
 Logs: `tests/hardware/logs/`.
 
@@ -67,6 +68,15 @@ Windows note: python-rtmidi drops SysEx over ~1 KB, so the backup reads MIDI inp
 
 The "Not working" findings below were made **before** this change.
 
+### Program mode: confirmed (2026-12-20)
+
+Test 6 passed with the owner listening. Mode Change `F0 42 33 63 4E 02 F7` → reply `23`, Mode Request then says `02`
+(Program); `4E 00` → `23`, back to `00` (Combination). In Program mode Bank Select MSB 0 / LSB 0–3 + Program Change
+selected A000 Big Sweep Stab, B036 Slow Choir ST, C010 Trancer Lead and D000 Ana Brass/Lead (names read back with a
+current Program dump `10 00` → `40`), and all four were heard. Back in Combination mode, A000 `1 Bell Pad` selected and played as before.
+The mode survives the app, so the app asks (Mode Request) at start instead of assuming Combination mode.
+Owner's check of the Programs tab in the app (read names, click B036 and play, click a Combination and play, a Layers lane shows a name): **pending**.
+
 ### Not working (before Enable Exclusive was turned on)
 
 | Finding | Evidence | Most likely cause |
@@ -87,7 +97,7 @@ the Exclusive filter being off.
 | Hear the selected sound immediately | ✅ Works |
 | Show combination names | ⚠️ Only from Korg's **published factory combination list** (wrong for any combination a previous owner overwrote) |
 | Read names / data from the Korg | ❌ Blocked while Enable Exclusive is off |
-| Switch the Korg's mode (e.g. to Combination) | ❌ Blocked, but the Korg already appears to be in Combination mode |
+| Switch the Korg's mode (Combination / Program) | ✅ Works since Enable Exclusive is on (2026-12-20): `4E mm` → `23`. App **Programs** tab built on it; owner's check in the app still pending |
 | Edit a combination's splits/layers (timbre programs, key zones) | ✅ Live, without writing memory (2026-12-19): Current Combination Dump `49` accepted (reply `23`), heard immediately; reselecting the combination restores the stored version. See `tests/hardware/midi_live_edit_probe.py`. App **Layers** tab built on it (2026-12-20); owner's listening check in the app still pending |
 | App takes over the keys (Local Off, app decides what each key sends) | ✅ Works, but the Korg answers on one channel only, so only one combination sounds at a time |
 
@@ -95,10 +105,13 @@ the Exclusive filter being off.
 
 | Action | Message (Global channel 4 → status nibble 3) |
 |---|---|
-| Select bank | `B3 00 00` (CC#0 MSB = 0), `B3 20 bb` (CC#32 LSB: A=0, B=1, C=2, D=3?) |
+| Select bank | `B3 00 00` (CC#0 MSB = 0), `B3 20 bb` (CC#32 LSB: A=0, B=1, C=2 for Combinations) |
+| Select Program bank (Program mode) | `B3 00 00`, `B3 20 bb` (A=0, B=1, C=2, D=3), then `C3 nn`; confirmed 2026-12-20 |
 | Select combination | `C3 nn` (Program Change, nn = 0–127) |
 | Device Inquiry | `F0 7E 7F 06 01 F7` → reply as above |
-| Korg SysEx header (blocked for now) | `F0 42 33 63 <function> ... F7` |
+| Mode Change | `F0 42 33 63 4E mm F7` (mm: 00 = Combination, 02 = Program) → reply `23`; confirmed 2026-12-20 |
+| Mode Request | `F0 42 33 63 12 F7` → mode byte as above (00 / 02 / 06 Global) |
+| Korg SysEx header | `F0 42 33 63 <function> ... F7` (needs Enable Exclusive ON) |
 
 ## 6. Proposal
 
@@ -146,6 +159,7 @@ Ways to get there:
 | `FINDINGS.md` | This summary |
 | `tests/hardware/midi_mode_check.py` | Listening check: Combination vs Program mode |
 | `tests/hardware/midi_split_probe.py` | Split/layer probe: other channels + Local Off (one step per run) |
+| `tests/hardware/midi_program_mode_probe.py` | Mode Change to Program and back, Programs A–D by ear (log: `logs/program_mode_probe_log.txt`) |
 | `tests/hardware/midi_live_edit_probe.py` | Live layer edit of A000 via Current Combination Dump `49` (read / bells-off / choir-up / restore) |
 | `start.bat` | **Starts the Combination browser** (local server + Edge) |
 | `web/` | The browser app (Web MIDI): `index.html`, `js/`, `css/`, `data/combis.js` |
