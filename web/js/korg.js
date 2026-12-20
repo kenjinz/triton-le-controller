@@ -30,6 +30,17 @@ export function selectCombiMessages(channel, bank, number) {
   return [[0xB0 | ch, 0x00, 0x00], [0xB0 | ch, 0x20, bankIndex], [0xC0 | ch, number]];
 }
 
+export const PROGRAM_BANKS = Object.freeze(['A', 'B', 'C', 'D']);
+
+// Program mode: Bank Select (CC#0 = 0, CC#32 = 0..3 for A..D) + Program Change.
+export function selectProgramMessages(channel, bank, number) {
+  const ch = statusChannel(channel);
+  const bankIndex = PROGRAM_BANKS.indexOf(bank);
+  if (bankIndex < 0) throw new RangeError(`Bad bank: ${bank}`);
+  if (!Number.isInteger(number) || number < 0 || number > 127) throw new RangeError(`Bad number: ${number}`);
+  return [[0xB0 | ch, 0x00, 0x00], [0xB0 | ch, 0x20, bankIndex], [0xC0 | ch, number]];
+}
+
 export function panicMessages(channel) {
   const ch = statusChannel(channel);
   return [[0xB0 | ch, 120, 0], [0xB0 | ch, 123, 0]];

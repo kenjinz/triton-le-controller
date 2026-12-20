@@ -1,7 +1,8 @@
 // KORG TRITON Le System Exclusive: request messages, reply parsing, 7<->8-bit packing. Pure functions.
 // Source: KORG "TRITON Le MIDI Implementation" (function codes 12/0E/1D, replies 42/51/4D, errors 24/26).
 // Needs Global "Enable Exclusive" ON on the Korg (FINDINGS.md). Every message built here only READS data, except
-// currentCombiDump (func 49): it changes the Korg's current Combination buffer (what is playing now), never its memory.
+// currentCombiDump (func 49), which changes the Korg's current Combination buffer (what is playing now), and
+// modeChange (func 4E), which switches Combination/Program mode. Neither touches the Korg's memory.
 
 import { BANKS } from './korg.js';
 
@@ -48,6 +49,13 @@ export function decode7(bytes) {
 
 export function modeRequest(channel) {
   return [...header(channel), 0x12, 0xF7];
+}
+
+// Mode Change (func 4E): switches the Korg between Combination (00) and Program (02) mode. Writes nothing to memory.
+export function modeChange(channel, mode) {
+  const mm = mode === 'combi' ? 0x00 : mode === 'program' ? 0x02 : undefined;
+  if (mm === undefined) throw new RangeError(`Bad mode: ${mode}`);
+  return [...header(channel), 0x4E, mm, 0xF7];
 }
 
 export function globalDumpRequest(channel) {

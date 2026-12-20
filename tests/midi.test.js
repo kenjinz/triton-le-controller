@@ -41,6 +41,13 @@ test('selectCombi sends extra messages in the same burst', async () => {
   assert.deepEqual(port.sent, [[0xB3, 0, 0], [0xB3, 0x20, 0], [0xC3, 0], [0xF0, 1, 0xF7]]);
 });
 
+test('selectProgram sends bank + program on the channel', async () => {
+  const port = makePort('q', 'QUAD-CAPTURE');
+  const midi = new MidiController(fakeAccess([port]), {});
+  assert.equal(await midi.selectProgram('C', 10), true);
+  assert.deepEqual(port.sent, [[0xB3, 0, 0], [0xB3, 0x20, 2], [0xC3, 10]]);
+});
+
 test('setChannel and panic', async () => {
   const port = makePort('q', 'QUAD-CAPTURE');
   const midi = new MidiController(fakeAccess([port]), {});

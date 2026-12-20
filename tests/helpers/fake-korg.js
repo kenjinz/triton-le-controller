@@ -55,12 +55,12 @@ export function fakeGlobal() {
 // truncate: 'global' or a bank letter -> that dump arrives short (bytes lost in the driver); wrongBank: a bank letter
 // whose reply claims to be another bank; gm: single Combinations come with a GM timbre (see fakeCombi).
 export function korgReply(request, { channel = 4, failBank = null, errorCode = 0, truncate = null, wrongBank = null,
-  refuseLive = false, gm = false } = {}) {
+  refuseLive = false, gm = false, mode = 0, refuseMode = false } = {}) {
   const g = 0x30 | (channel - 1);
   if (request[1] !== 0x42 || request[2] !== g || request[3] !== 0x63) return null;
   const head = [0xF0, 0x42, g, 0x63];
   switch (request[4]) {
-    case 0x12: return [...head, 0x42, 0x00, 0x00, 0x02, 0x00, 0x00, 0xF7];
+    case 0x12: return [...head, 0x42, 0x00, 0x00, 0x02, 0x00, mode, 0xF7];
     case 0x0E: return [...head, 0x51, 0x00, ...encode7(fakeGlobal()).slice(0, truncate === 'global' ? 300 : undefined), 0xF7];
     case 0x1D: {
       if ((request[5] & 0xF0) === 0x20) {
@@ -73,6 +73,7 @@ export function korgReply(request, { channel = 4, failBank = null, errorCode = 0
       return [...head, 0x4D, 0x00, kindBank, 0x00, ...data, 0xF7];
     }
     case 0x49: return refuseLive ? [...head, 0x24, 0x02, 0xF7] : [...head, 0x23, 0xF7];
+    case 0x4E: return refuseMode ? [...head, 0x24, 0x02, 0xF7] : [...head, 0x23, 0xF7];
     case 0x1C: {
       const bank = ['A', 'B', 'C', 'D'][request[5] & 0x03];
       return [...head, 0x4C, 0x00, request[5], 0x00, ...encode7(fakeProgramBank(bank)), 0xF7];
@@ -83,13 +84,13 @@ export function korgReply(request, { channel = 4, failBank = null, errorCode = 0
 
 // A stand-in for MidiController's sendSysex/waitSysex. The Korg listens on `channel`.
 export function fakeKorg({ channel = 4, answer = true, failBank = null, errorCode = 0, truncate = null, wrongBank = null,
-  refuseLive = false } = {}) {
+  refuseLive = false, mode = 0, refuseMode = false } = {}) {
   const requests = [];
   const waiters = new Set();
   const midi = {
     async sendSysex(bytes) {
       requests.push(bytes);
-      const reply = answer ? korgReply(bytes, { channel, failBank, errorCode, truncate, wrongBank, refuseLive }) : null;
+      const reply = answer ? korgReply(bytes, { channel, failBank, errorCode, truncate, wrongBank, refuseLive, mode, refuseMode }) : null;
       if (reply) setTimeout(() => { for (const w of waiters) if (w(reply)) break; }, 1);   // oldest matching wait only
       return true;
     },
