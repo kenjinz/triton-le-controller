@@ -17,38 +17,78 @@ const EDGE = [
 ].find(existsSync);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
+// Since Edge 159, msedge.exe hands the work to a background browser and returns at once, so --dump-dom output never
+// reaches us. Each self-test page therefore reports itself: the server adds a small script to every
+// tests/browser/*.html page that POSTs the text of <pre id="result"> to /__result once it holds the final
+// "RESULT:" line. (Older Edge still prints the DOM; whichever arrives first is used.)
+const REPORTER = `<script>(() => {
+  const r = document.getElementById('result');
+  let sent = false;
+  const send = () => {
+    if (sent || !r || !/^RESULT: /m.test(r.textContent)) return;
+    sent = true;
+    fetch('/__result', { method: 'POST', body: r.textContent });
+  };
+  if (r) new MutationObserver(send).observe(r, { childList: true, characterData: true, subtree: true });
+  send();
+})();</script>`;
+
 // A real-time page holds its load event with <img src="/__hold"> and ends it with fetch('/__release') once its result
-// is written; headless Edge reads the DOM at the load event. The hold gives up after 30 s.
+// is written (it was needed while the DOM was read at the load event; harmless now). The hold gives up after 30 s.
 function serve() {
   const held = new Set();
   const release = () => { for (const r of held) r.writeHead(204).end(); held.clear(); };
+  let report;
+  const reported = new Promise(resolve => { report = resolve; });
   const server = createServer(async (req, res) => {
     const route = new URL(req.url, 'http://x').pathname;
     if (route === '/__hold') { held.add(res); setTimeout(release, 30_000).unref(); return; }
     if (route === '/__release') { release(); res.writeHead(204).end(); return; }
-    const path = normalize(join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    if (route === '/__result' && req.method === 'POST') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      res.writeHead(204).end();
+      report(Buffer.concat(chunks).toString('utf8'));
+      return;
+    }
+    const path = normalize(join(ROOT, decodeURIComponent(route)));
     if (!path.startsWith(ROOT)) { res.writeHead(403).end(); return; }
     try {
-      const body = await readFile(path);
+      let body = await readFile(path);
+      if (extname(path) === '.html' && route.startsWith('/tests/browser/')) {
+        body = body.toString('utf8').replace(/<\/body>/i, `${REPORTER}</body>`);
+      }
       res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
     } catch {
       res.writeHead(404).end();
     }
   });
+  server.reported = reported;
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-// Virtual time makes the fake-MIDI pages fast and deterministic, but real audio never runs under it: a `realTime` page
-// runs on the real clock and holds its load event until done (see serve()).
-function dumpDom(url, profile, realTime = false) {
-  const clock = realTime ? [] : ['--virtual-time-budget=20000'];
-  return new Promise((resolve, reject) => execFile(EDGE,
-    ['--headless', '--disable-gpu', ...clock, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
-      '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, '--dump-dom', url],
-    { timeout: 90_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => (err && !stdout ? reject(err) : resolve(stdout))));
+// Edge keeps running in the background after its launcher returns: end every process using this test's profile.
+function stopEdge(profile) {
+  const script = `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+  return new Promise(resolve => execFile('powershell', ['-NoProfile', '-Command', script], { timeout: 30_000 }, () => resolve()));
 }
 
 const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+// Virtual time makes the fake-MIDI pages fast and deterministic, but real audio never runs under it: a `realTime` page
+// runs on the real clock. Resolves with the page's result text, or null after 90 s.
+function runPage(server, url, profile, realTime = false) {
+  const clock = realTime ? [] : ['--virtual-time-budget=20000'];
+  const printed = new Promise(resolve => execFile(EDGE,
+    ['--headless', '--disable-gpu', ...clock, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+      '--autoplay-policy=no-user-gesture-required', '--no-first-run', `--user-data-dir=${profile}`, '--dump-dom', url],
+    { timeout: 90_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
+      const match = /<pre id="result">([\s\S]*?)<\/pre>/.exec(stdout ?? '');
+      if (match && /^RESULT: /m.test(unescape(match[1]))) resolve(unescape(match[1]));
+    }));
+  const timeout = new Promise(resolve => setTimeout(() => resolve(null), 90_000).unref());
+  return Promise.race([server.reported, printed, timeout]);
+}
 
 // Each page is the real app (or a panel of it) with a fake MIDI port; `min` guards against a page that stops early.
 const PAGES = [
@@ -65,16 +105,16 @@ for (const { page, min, realTime } of PAGES) {
     const server = await serve();
     const profile = await mkdtemp(join(tmpdir(), 'tritonle-ui-'));
     try {
-      const dom = await dumpDom(`http://127.0.0.1:${server.address().port}/tests/browser/${page}`, profile, realTime);
-      const match = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
-      assert.ok(match, `${page} produced no result`);
-      const lines = unescape(match[1]).split('\n');
+      const text = await runPage(server, `http://127.0.0.1:${server.address().port}/tests/browser/${page}`, profile, realTime);
+      assert.ok(text, `${page} produced no result`);
+      const lines = text.replace(/\r/g, '').split('\n');
       const failures = lines.filter(l => l.startsWith('FAIL'));
       assert.deepEqual(failures, [], failures.join('\n'));
       assert.ok(lines.includes('RESULT: ALL PASSED'), lines.join('\n'));
       assert.ok(lines.filter(l => l.startsWith('PASS')).length >= min, `too few checks ran in ${page}`);
     } finally {
       server.close();
+      await stopEdge(profile);
       await rm(profile, { recursive: true, force: true }).catch(() => {});
     }
   });
