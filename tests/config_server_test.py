@@ -81,5 +81,14 @@ class ConfigTest(unittest.TestCase):
         self.assertNotEqual(saved['revision'], self.request()['revision'])
 
 
+class SinglePortTest(unittest.TestCase):
+    def test_second_server_on_same_port_fails(self):
+        # Windows' SO_REUSEADDR let a stale server keep answering on the port a new start.bat also bound.
+        first = serve.Server(('127.0.0.1', 0), Handler)
+        self.addCleanup(first.server_close)
+        with self.assertRaises(OSError):
+            serve.Server(('127.0.0.1', first.server_port), Handler).server_close()
+
+
 if __name__ == '__main__':
     unittest.main()
