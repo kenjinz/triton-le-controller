@@ -8,6 +8,9 @@ import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
 import { mountLayerPanel } from './ui/layer-panel.js';
 import { mountProgramPanel } from './ui/program-panel.js';
+import { mountListenPanel } from './ui/listen-panel.js';
+import { createAudioInput } from './audio/audio-input.js';
+import { createPlayer } from './ui/player.js';
 import { connectConfig } from './config.js';
 import { createNamesReader, nameBanks } from './program-names.js';
 
@@ -41,6 +44,7 @@ const channelSelect = document.getElementById('channel-select');
 const statusEl = document.getElementById('status');
 const panicBtn = document.getElementById('panic');
 const noticeEl = document.getElementById('notice');
+const playBtn = document.getElementById('play-toggle');
 
 function showStatus(status) {
   statusEl.dataset.status = status;
@@ -62,11 +66,13 @@ const views = {
   programs: document.getElementById('programs-root'),
   songs: document.getElementById('songs-root'),
   layers: document.getElementById('layers-root'),
+  listen: document.getElementById('listen-root'),
 };
 const panels = {};
 
 function showView(view) {
-  for (const [name, root] of Object.entries(views)) root.hidden = name !== view;
+  if (!views[view]) view = 'combis';   // a page without that tab (the self-tests)
+  for (const [name, root] of Object.entries(views)) if (root) root.hidden = name !== view;
   for (const t of tabs) {
     const on = t.dataset.view === view;
     t.classList.toggle('active', on);
@@ -110,11 +116,16 @@ async function start() {
     showView('layers');
     panels.layers.open(id);
   }
-  const deps = { openLayers, combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader };
+  const audioInput = createAudioInput({ getData, setData });
+  const player = createPlayer(document.body, { combis: COMBIS, getData, midi, selection, audioInput });
+  playBtn?.addEventListener('click', () => player.toggle());
+  const deps = { openLayers, combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader,
+    audioInput, player };
   panels.combis = mountCombiPanel(views.combis, deps);
   panels.programs = mountProgramPanel(views.programs, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   panels.layers = mountLayerPanel(views.layers, deps);
+  if (views.listen) panels.listen = mountListenPanel(views.listen, deps);
   showView(data.view);
   if (refreshNames) {
     function renderSummary() {

@@ -6,6 +6,7 @@ import { PROGRAM_BANKS } from '../korg.js';
 import { filterPrograms } from '../programs.js';
 import { programLabel } from '../layers.js';
 import { hasProgramNames } from '../program-names.js';
+import { openContextMenu } from './context-menu.js';
 
 const NO_SYSEX = 'Trying sounds needs full MIDI control (SysEx). Click the icon left of the address bar → Site permissions → '
   + 'allow "MIDI devices" (full control), then reload the page.';
@@ -25,7 +26,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function mountProgramPanel(root, { getData, midi = null, selection, sysex = false, namesReader }) {
+export function mountProgramPanel(root, { getData, midi = null, selection, sysex = false, namesReader, player = null }) {
   const state = { bank: selection.currentProgram?.bank ?? 'A', query: '' };
 
   // ---------------------------------------------------------------- static structure
@@ -105,6 +106,16 @@ export function mountProgramPanel(root, { getData, midi = null, selection, sysex
     if (!btn || btn.disabled) return;
     await selection.selectProgram(btn.dataset.bank, Number(btn.dataset.number));
     render();   // a refused switch changes nothing the subscribers hear about
+  });
+  grid.addEventListener('contextmenu', e => {
+    const btn = e.target.closest('button.prog');
+    if (!btn) return;
+    const { id, bank } = btn.dataset, number = Number(btn.dataset.number);
+    openContextMenu(e, [
+      { label: `▶  Play ${id} – hear it on the PC`, className: 'menu-play', disabled: !player || btn.disabled,
+        action: async () => { player.open(); await selection.selectProgram(bank, number); render(); } },
+      { label: `Select ${id} on the Korg`, disabled: btn.disabled, action: async () => { await selection.selectProgram(bank, number); render(); } },
+    ]);
   });
   for (const b of bankButtons) {
     b.addEventListener('click', () => { state.bank = b.dataset.bank; state.query = ''; search.value = ''; render(); });

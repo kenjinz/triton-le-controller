@@ -32,7 +32,7 @@ function el(tag, props = {}, ...children) {
 }
 
 export function mountCombiPanel(root, { combis, getData, setData, selection, midi = null, sysex = false,
-  openLayers, namesReader, onLayersChanged = () => {} }) {
+  openLayers, namesReader, onLayersChanged = () => {}, player = null }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const state = {
     bank: parseCombiId(getData().lastSelected)?.bank ?? 'A',
@@ -330,6 +330,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     };
     menu.replaceChildren(
       el('strong', {}, id + ' · ' + displayName(byId.get(id), getData())),
+      ...(player ? [action(`▶  Play ${id} – hear it on the PC`, async () => { player.open(); await select(id); })] : []),
       action('View layers', () => openLayers(id, false)),
       action('Add to Layers for comparison', () => openLayers(id, true)),
       action('Rename', () => startRename(id)),

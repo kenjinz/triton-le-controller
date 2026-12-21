@@ -31,7 +31,8 @@ class ConfigTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.data = dict(version=3, layers={}, korg={'banks': {}, 'categories': []}, programs={},
                          songs=[], activeSong=None, port=None, channel=4, favourites=[], renames={'A000': 'Đàn'},
-                         lastSelected=None, footswitch={'next': None, 'prev': None}, view='combis')
+                         lastSelected=None, footswitch={'next': None, 'prev': None}, view='combis',
+                         listen={'input': None, 'phrase': 'note'})
 
     def request(self, body=None, origin=None, expected=200):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
@@ -68,6 +69,16 @@ class ConfigTest(unittest.TestCase):
         path.write_text('{')
         self.request(expected=500)
         self.assertEqual(path.read_text(), '{')
+
+    def test_folder_from_before_audio_json_still_loads(self):
+        saved = self.request(dict(revision=self.request()['revision'], data=self.data))
+        (self.folder / 'audio.json').unlink()   # as written by a version without the Listen tab
+        loaded = self.request()
+        self.assertEqual(loaded['data']['listen'], {'input': None, 'phrase': 'note'})
+        changed = dict(self.data, listen={'input': 'dev1', 'phrase': 'chord'})
+        self.request(dict(revision=loaded['revision'], data=changed))
+        self.assertEqual(json.loads((self.folder / 'audio.json').read_text('utf-8')), {'listen': changed['listen']})
+        self.assertNotEqual(saved['revision'], self.request()['revision'])
 
 
 if __name__ == '__main__':

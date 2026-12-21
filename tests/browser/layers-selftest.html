@@ -418,8 +418,11 @@
     SENT.length = 0;
     mouse(tile('A021'), 'contextmenu');
     const actions = [...document.querySelectorAll('.combi-menu button')];
-    check('context menu actions', actions.map(b => b.textContent).join('|') === 'View layers|Add to Layers for comparison|Rename|Add to favourites');
-    actions[1].click(); await wait(120);
+    const byText = text => [...document.querySelectorAll('.combi-menu button')].find(b => b.textContent === text);
+    check('context menu actions', actions.map(b => b.textContent).join('|')
+      === '▶  Play A021 – hear it on the PC|View layers|Add to Layers for comparison|Rename|Add to favourites',
+      actions.map(b => b.textContent).join('|'));
+    byText('Add to Layers for comparison').click(); await wait(120);
     check('compare reads only, keeps both open with names', SENT.length === 1 && SENT[0].includes(' 1d 20 15 ')
       && card('A020').querySelectorAll('.lane').length === 8 && card('A021').querySelector('.lane-label').textContent.includes('Prog'), JSON.stringify(SENT));
     card('A021').querySelector('.lane').click(); await wait(100);
@@ -444,7 +447,7 @@
     check('Select activates combination', L('.layers-id').textContent === 'A021');
     $('#tab-combis').click();
     mouse(tile('A020'), 'contextmenu');
-    $('.combi-menu button').click(); await wait(120);
+    byText('View layers').click(); await wait(120);
     check('View layers reopens a collapsed section once and plays it', L('.layers-id').textContent === 'A020'
       && !card('A020').querySelector('.layer-content').hidden && document.querySelectorAll('.layer-card[data-id="A020"]').length === 1);
     card('A021').querySelector('.lane[data-t="3"] input').click(); await wait(180);

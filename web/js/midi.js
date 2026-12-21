@@ -2,7 +2,7 @@
 // from every MIDI input (the Korg's MIDI OUT, or a USB MIDI foot controller) for the footswitch feature.
 // The MIDIAccess object is injected so this can be unit-tested with a fake.
 
-import { selectCombiMessages, selectProgramMessages, panicMessages } from './korg.js';
+import { selectCombiMessages, selectProgramMessages, panicMessages, noteMessages, sustainMessage } from './korg.js';
 
 const PORT_KEYWORD = 'QUAD-CAPTURE';
 
@@ -119,8 +119,32 @@ export class MidiController {
     return this.#sendAll(panicMessages(this.#channel));
   }
 
+  // Playing from the app (on-screen piano, PC keys). Resolve true when the bytes went out.
+  noteOn(note, velocity = 100) {
+    return this.#sendAll([noteMessages(this.#channel, note, velocity)[0]]);
+  }
+
+  noteOff(note) {
+    return this.#sendAll([noteMessages(this.#channel, note, 1)[1]]);
+  }
+
+  sustain(on) {
+    return this.#sendAll([sustainMessage(this.#channel, on)]);
+  }
+
   sendSysex(bytes) {
     return this.#sendAll([bytes]);
+  }
+
+  // Drops timed messages not sent yet (where the browser supports MIDIOutput.clear()); then panic() stops what sounds.
+  cancelTimed() {
+    try { this.#port?.clear?.(); } catch { /* not supported: panic() still ends the notes */ }
+  }
+
+  // [{ at, bytes }]: each message goes out `at` ms after the port is ready (+ leadMs), timed by the browser through
+  // Web MIDI timestamps, so a busy page can't stretch a test phrase.
+  sendTimed(events, leadMs = 0) {
+    return this.#sendAll(events.map(e => e.bytes), events.map(e => leadMs + e.at));
   }
 
   // Ports that are present and not reported as disconnected.
@@ -164,11 +188,15 @@ export class MidiController {
     return true;
   }
 
-  async #sendAll(messages) {
+  async #sendAll(messages, offsets = null) {
     if (!this.#port) return false;
     if (!(await this.#ensureOpen())) return false;
     try {
-      for (const bytes of messages) this.#port.send(bytes);
+      const base = offsets ? performance.now() : 0;
+      messages.forEach((bytes, i) => {
+        if (offsets) this.#port.send(bytes, base + offsets[i]);
+        else this.#port.send(bytes);
+      });
     } catch {
       this.#setStatus('busy');
       return false;

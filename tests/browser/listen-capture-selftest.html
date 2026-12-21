@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- Listen tab: the real recorder (getUserMedia + AudioWorklet) on Edge's fake microphone
+     (--use-fake-device-for-media-stream). Audio runs in real time, so tests/ui.test.js loads this page without
+     virtual time; the image below holds the load event until the result is written. -->
+<html><head><meta charset="utf-8"></head><body><pre id="result">RUNNING</pre><img src="/__hold" alt="" hidden>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  try {
+    const { openCapture, audioSupported } = await import('/web/js/audio/recorder.js');
+    if (!audioSupported()) {
+      check('real recorder: audio APIs present', false);
+    } else {
+      let peaks = 0;
+      const real = await openCapture(null, { onPeaks: () => { peaks++; } });
+      const started = performance.now();
+      const r = await Promise.race([real.record(1500), wait(8000).then(() => 'timeout')]);
+      check('real recorder: records the exact frame count in stereo', r !== 'timeout' && r.channels.length === 2
+        && r.channels[0].length === Math.round(1.5 * r.sampleRate) && r.channels[1].length === r.channels[0].length,
+        r === 'timeout' ? 'timeout' : `${r.channels[0].length} @ ${r.sampleRate}`);
+      check('real recorder: fake microphone is not silent', r !== 'timeout' && r.channels[0].some(s => Math.abs(s) > 0.001));
+      check('real recorder: level reports arrive', peaks > 0, String(peaks));
+      const p = real.record(5000); real.cancel();
+      check('real recorder: cancel resolves null', (await p) === null);
+      await real.close();
+      lines.push(`INFO real capture took ${Math.round(performance.now() - started)} ms`);
+    }
+  } catch (e) {
+    check('no exception', false, e.stack || String(e));
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  document.getElementById('result').textContent = lines.join('\n');
+  fetch('/__release').catch(() => {});
+</script>
+</body></html>

@@ -31,6 +31,15 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
   any Combination (Combinations, Songs, footswitch, Layers) switches back to Combination mode by itself.
   **Read sound names from Korg** reads the Program names once (about 1½ minutes); the names are shared with the Layers
   tab, where the button shows whenever names are missing.
+- **Play from the PC and hear it on the PC**: right-click any Combination or Program → **Play**, or press **🎹 Play** in
+  the header. A dock with a 61-key piano opens: click or drag on the keys, or use the PC keyboard (A S D F G H J K L ;
+  = white keys from C4, W E T Y U O P = black keys, Z / X octave, C / V softer / harder, Esc closes), plus velocity and
+  a Sustain button. The notes go to the keyboard over MIDI and its sound comes back through the QUAD-CAPTURE's inputs
+  to the PC's speakers (needs the two audio cables, see the Listen tab).
+- **Listen** tab: hear and record the keyboard on the PC. The keyboard's audio comes in through the QUAD-CAPTURE's
+  inputs; **Play & record** plays a fixed test phrase on the current Combination or Program over MIDI and records it,
+  **Record 10 s (I play)** records while you play. Each recording shows a waveform and levels, plays back in the page,
+  and is saved to `recordings/` for analysis (`tools/analyze_recording.py`).
 - Never writes to the keyboard's memory. Layer edits only change the sound currently playing (Current Combination
   dump); selecting the combination again on the keyboard brings back its stored version.
 - Listens to the keyboard's MIDI OUT (and any other MIDI input) for the footswitch and for name replies.
@@ -115,10 +124,50 @@ The original browser copy is retained under `tritonle.v1.before-migration`.
 | `layer-edits.json` | Original combination data and your layer edits |
 | `songs.json` | Songs and active song |
 | `settings.json` | Custom names, favourites, MIDI preferences, footswitch bindings and last selection |
+| `audio.json` | The audio input and test phrase chosen for playing and the Listen tab (made on first change) |
 
 Wait for **Saved locally** before closing. To back up or transfer everything, copy the whole `config/` folder
 with the app closed. Use one running server and one editing window at a time. On a conflicting save, export
 your edits before reloading. The browser also keeps a recovery copy under `tritonle.v1.unsaved`.
+
+## Playing from the PC
+
+The sound always comes from the keyboard itself (MIDI carries no audio); the app only routes it back to the PC. With
+the audio cables in (see below), right-click a tile → **Play**, or press **🎹 Play**. The first time, Edge asks for
+the microphone: allow it (it is the QUAD-CAPTURE input). The dock's sound line shows *Korg → QUAD-CAPTURE → PC
+speakers* and a level meter while it works. Closing the dock (× or Esc) lifts every held note and the sustain pedal,
+and turns the PC playback off again if the dock turned it on. Expect a small delay (tens of milliseconds) between a
+key and its sound on the PC; the QUAD-CAPTURE's headphone output has none.
+
+## Listen tab
+
+MIDI carries no sound, so the Korg's audio needs its own two cables: **OUTPUT L/MONO → QUAD-CAPTURE input 1** and
+**OUTPUT R → input 2** (line level, start with the gain knobs low). Then:
+
+1. Pick a Combination or Program in its tab, open **Listen** and press **Turn on audio input**. Edge asks for the
+   microphone once: allow it. The app picks the QUAD-CAPTURE input by itself (change it in the list if needed). The L/R
+   meters move when you play.
+2. **Play & record**: the app plays the chosen test phrase (one note, a chord, low/middle/high, a long note; fixed
+   velocity so different sounds compare fairly) and records it with 0.3 s before the first note and the release after.
+   **Record 10 s (I play)** records your own playing. **Stop** ends a recording and any notes still to come.
+3. Each recording gets a card: waveform, peak and RMS level, a check of the level (no sound → check the cables; clipped
+   → lower the gain), a player, and where it was saved. The browser's voice-call processing (echo cancellation, noise
+   suppression, automatic gain) is turned off so the sound is not changed.
+
+Recordings go to `recordings/` in the project folder (WAV plus a `.json` describing the sound, phrase and levels;
+gitignored, personal). This needs the app started with `start.bat`; otherwise each card offers **Download WAV**.
+Headphones on the QUAD-CAPTURE hear the keyboard directly; **Play through the PC** sends it to the PC's speakers too
+(with a small delay).
+
+Measure a recording (needs `pip install numpy`):
+
+```bat
+python tools\analyze_recording.py                       :: newest recording
+python tools\analyze_recording.py A.wav B.wav --png     :: two, compared, with spectrogram pictures
+```
+
+It reports level and noise floor, onset, attack and decay times, pitch and strongest partials (with note names),
+brightness (spectral centroid, roll-off), octave-band balance and stereo width; `--json` for machine use.
 
 ## Read names from the keyboard
 
@@ -152,8 +201,9 @@ npm test
 .venv\Scripts\python.exe tests\config_server_test.py
 ```
 
-Runs the unit tests and a browser UI test (the real page in headless Edge with a fake MIDI port; skipped if Edge
-is not installed). Needs Node 20+.
+Runs the unit tests and a browser UI test (the real page in headless Edge with a fake MIDI port and Edge's fake
+microphone; skipped if Edge is not installed), plus checks of `tools/serve.py` saving recordings and of
+`tools/analyze_recording.py` (skipped without Python / numpy). Needs Node 20+.
 
 ### Hardware checks (manual)
 
@@ -171,8 +221,9 @@ These talk to the real keyboard and ask you what you hear, so they are not part 
 ## Project layout
 
 ```
-web/              the browser app (index.html, js/, css/, data/combis.js)
-tools/            name generator, local web server, SysEx backup (korg_backup.py)
+web/              the browser app (index.html, js/, js/audio/ = Listen tab recording, css/, data/combis.js)
+tools/            name generator, local web server (also saves recordings), SysEx backup, analyze_recording.py
+recordings/       Listen tab recordings (created on first save, gitignored)
 tests/            automated tests (npm test); tests/browser/ = UI self-test page
 tests/hardware/   manual hardware checks and their logs
 docs/superpowers/  design spec and build plan

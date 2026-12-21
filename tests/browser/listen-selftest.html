@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<!-- Listen tab self-test: the real panel with a fake MIDI controller and fake audio capture. The real recorder is
+     checked in listen-capture-selftest.html. Run by tests/ui.test.js -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<main><section id="listen-root"></section></main><pre id="result">RUNNING</pre>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const L = s => document.querySelector('#listen-root ' + s);
+  try {
+    const { mountListenPanel } = await import('/web/js/ui/listen-panel.js');
+    const { playingLabel } = await import('/web/js/now-playing.js');
+    const { defaultData } = await import('/web/js/store.js');
+
+    // ---------------------------------------------------------------- fakes
+    let data = { ...defaultData(), korg: { categories: ['Keyboard'], banks: {} } };
+    const getData = () => data, setData = d => { data = d; };
+    const combis = [{ id: 'A001', bank: 'A', name: 'Piano Pad', category: 'Keyboard' }];
+    const subs = [];
+    const selection = { current: null, currentProgram: null, mode: null, subscribe: fn => subs.push(fn) };
+    const notify = () => subs.forEach(fn => fn());
+    const midi = { channel: 4, timed: [], panics: 0, cleared: 0, sendOk: true,
+      sendTimed(events, lead) { this.timed.push({ events, lead }); return Promise.resolve(this.sendOk); },
+      cancelTimed() { this.cleared++; }, panic() { this.panics++; return Promise.resolve(true); } };
+    const sine = (n, amp) => Float32Array.from({ length: n }, (_, i) => amp * Math.sin(i / 10));
+    let amp = 0.5, recorded = [], pendingCancel = null, monitor = false, openedWith = [];
+    const fakeCapture = deviceId => ({
+      label: 'IN (QUAD-CAPTURE)', sampleRate: 48000, get monitoring() { return monitor; }, setMonitor(on) { monitor = on; },
+      record(ms) {
+        recorded.push(ms);
+        return new Promise(resolve => {
+          pendingCancel = () => resolve(null);
+          setTimeout(() => resolve({ channels: [sine(4800, amp), sine(4800, amp)], sampleRate: 48000 }), 30);
+        });
+      },
+      cancel() { pendingCancel?.(); }, async close() {},
+    });
+    const saves = [];
+    const audio = {
+      supported: true,
+      list: async () => [{ deviceId: 'default', label: 'Default' }, { deviceId: 'mic', label: 'Microphone' }, { deviceId: 'qc', label: 'IN (QUAD-CAPTURE)' }],
+      open: async deviceId => { openedWith.push(deviceId); return fakeCapture(deviceId); },
+      fetch: async (url, opts) => { saves.push({ url, opts }); return { ok: true, json: async () => ({ path: `recordings/${decodeURIComponent(url.split('name=')[1])}` }) }; },
+    };
+
+    // ---------------------------------------------------------------- labels
+    check('playingLabel: nothing selected', playingLabel(selection, data, combis) === null);
+    check('playingLabel: combination', playingLabel({ ...selection, current: 'A001' }, data, combis) === 'A001 Piano Pad');
+    check('playingLabel: program in Program mode', playingLabel({ ...selection, mode: 'program', currentProgram: { bank: 'B', number: 36 } }, data, combis) === 'Program B036');
+
+    // ---------------------------------------------------------------- panel
+    const { createAudioInput } = await import('/web/js/audio/audio-input.js');
+    const audioInput = createAudioInput({ getData, setData, supported: true, list: audio.list, open: audio.open });
+    const panel = mountListenPanel(document.getElementById('listen-root'),
+      { combis, getData, setData, midi, selection, audioInput, fetchFn: (...a) => audio.fetch(...a) });
+    await wait();
+    check('before turning on: no meters, record buttons off', L('.meters').hidden && L('.listen-play').disabled && L('.listen-free').disabled);
+    check('QUAD-CAPTURE preselected in the input list', L('.listen-input').value === 'qc', L('.listen-input').value);
+    check('LCD asks to pick a sound', L('.listen-now').textContent.startsWith('Pick a Combination'));
+    L('.listen-connect').click(); await wait(50);
+    check('turn on opens the QUAD-CAPTURE input and remembers it', openedWith[0] === 'qc' && data.listen.input === 'qc', JSON.stringify(openedWith));
+    check('after turning on: meters shown, buttons on', !L('.meters').hidden && !L('.listen-play').disabled && L('.listen-connect').hidden);
+    L('.listen-monitor').click(); await wait();
+    check('play through the PC toggles the monitor', monitor === true);
+
+    selection.current = 'A001'; notify(); await wait();
+    check('LCD shows the playing combination', L('.listen-now').textContent === 'Recording from A001 Piano Pad', L('.listen-now').textContent);
+
+    L('.listen-phrase').value = 'chord'; L('.listen-phrase').dispatchEvent(new Event('change'));
+    check('phrase choice saved', data.listen.phrase === 'chord');
+    L('.listen-play').click(); await wait(5);
+    check('while recording: buttons off, Stop shown', L('.listen-play').disabled && !L('.listen-stop').hidden);
+    await wait(100);
+    const t = midi.timed[0];
+    check('Play & record sends the chord phrase with the pre-roll', t && t.lead === 300 && t.events.length === 6
+      && t.events[0].bytes[0] === 0x93, JSON.stringify(t?.lead));
+    check('records pre-roll + phrase + tail', recorded[0] === 300 + 2000 + 2500, String(recorded[0]));
+    const card = L('.recording');
+    check('a recording card appears', card && card.textContent.includes('A001 Piano Pad') && card.textContent.includes('Chord'));
+    check('level OK for a -6 dB sine', card.classList.contains('level-ok') && card.textContent.includes('Peak -6.0 dBFS'), card?.textContent);
+    check('saved through the server: WAV then JSON, with the custom header', saves.length === 2
+      && /_A001-Piano-Pad_chord\.wav$/.test(saves[0].url) && saves[0].opts.headers['X-Triton-Save'] === '1'
+      && /\.json$/.test(saves[1].url) && JSON.parse(saves[1].opts.body).sound === 'A001 Piano Pad', saves.map(s => s.url).join(' '));
+    check('card says where it was saved', card.querySelector('.saved')?.textContent.startsWith('Saved: recordings/'));
+    check('card has a player', Boolean(card.querySelector('audio')?.src.startsWith('blob:')));
+
+    // silent input
+    amp = 0; L('.listen-free').click(); await wait(100);
+    check('Record 10 s records 10 s and sends no MIDI', recorded[1] === 10000 && midi.timed.length === 1);
+    check('silence: warned about cables', L('.recording').classList.contains('level-silent')
+      && L('.listen-status').textContent.startsWith('No sound came in'), L('.listen-status').textContent);
+    check('newest first', document.querySelectorAll('#listen-root .recording').length === 2);
+
+    // server not there → download link
+    audio.fetch = async () => ({ ok: false });
+    amp = 0.5; L('.listen-free').click(); await wait(100);
+    check('no server: Download WAV link instead', L('.recording .download')?.download.endsWith('_free.wav'));
+
+    // stop during a phrase
+    const panicsBefore = midi.panics;
+    L('.listen-play').click(); await wait(5);
+    L('.listen-stop').click(); await wait(20);
+    check('Stop cancels: no card added, scheduled notes dropped, notes ended', document.querySelectorAll('#listen-root .recording').length === 3
+      && midi.cleared === 1 && midi.panics === panicsBefore + 1 && L('.listen-status').textContent === 'Stopped.');
+
+    // MIDI send fails
+    midi.sendOk = false;
+    L('.listen-play').click(); await wait(50);
+    check('phrase not sent: recording cancelled, error shown', L('.listen-status').textContent.startsWith('The test phrase could not be sent')
+      && document.querySelectorAll('#listen-root .recording').length === 3 && !L('.listen-play').disabled);
+    panel.refresh();
+
+  } catch (e) {
+    check('no exception', false, e.stack || String(e));
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  document.getElementById('result').textContent = lines.join('\n');
+</script>
+</body></html>

@@ -17,6 +17,7 @@
       <button id="tab-programs" class="tab" type="button" role="tab" data-view="programs">Programs</button>
       <button id="tab-songs" class="tab" type="button" role="tab" data-view="songs">Songs</button>
       <button id="tab-layers" class="tab" type="button" role="tab" data-view="layers">Layers</button>
+      <button id="tab-listen" class="tab" type="button" role="tab" data-view="listen">Listen</button>
     </nav>
     <div class="connection">
       <label>Output
@@ -27,6 +28,7 @@
       </label>
       <output id="notice" class="notice" role="status"></output>
       <output id="status" class="status" data-status="starting">Starting…</output>
+      <button id="play-toggle" class="play-toggle" type="button" title="Play the current sound from the PC and hear it on the PC">🎹 Play</button>
       <button id="panic" class="panic" type="button" title="Stop all sounding notes">Stop all notes</button>
     </div>
   </header>
@@ -40,6 +42,7 @@
     <section id="programs-root" role="tabpanel" aria-labelledby="tab-programs" hidden></section>
     <section id="songs-root" role="tabpanel" aria-labelledby="tab-songs" hidden></section>
     <section id="layers-root" role="tabpanel" aria-labelledby="tab-layers" hidden></section>
+    <section id="listen-root" role="tabpanel" aria-labelledby="tab-listen" hidden></section>
   </main>
 </body>
 </html>

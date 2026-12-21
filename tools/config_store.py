@@ -10,6 +10,11 @@ FILES = {
     'songs.json': ('songs', 'activeSong'),
     'settings.json': ('version', 'renames', 'favourites', 'port', 'channel',
                       'lastSelected', 'footswitch', 'view'),
+    'audio.json': ('listen',),
+}
+# Files added after config/ first existed: a folder without them still loads, with these values.
+OPTIONAL = {
+    'audio.json': {'listen': {'input': None, 'phrase': 'note'}},
 }
 LOCK = threading.Lock()
 
@@ -67,6 +72,9 @@ class ConfigStore:
                     raise ValueError('Invalid configuration file')
                 data.update(part)
         if data:
+            for name, defaults in OPTIONAL.items():
+                if not (self.directory / name).exists():
+                    data.update(defaults)
             validate(data)
         return {'revision': hashlib.sha256(encode(data)).hexdigest(), 'data': data or None}
 

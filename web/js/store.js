@@ -4,6 +4,7 @@
 
 import { BANKS, parseCombiId } from './korg.js';
 import { normalizeBinding } from './footswitch.js';
+import { PHRASES } from './audio/sound.js';
 
 export const STORAGE_KEY = 'tritonle.v1';
 export const SCHEMA_VERSION = 3;   // 2: added `korg`; 3: added `layers` (my versions) and `programs`; older data loads unchanged
@@ -12,7 +13,7 @@ export function defaultData() {
   return {
     version: SCHEMA_VERSION, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
-    korg: { categories: [], banks: {} }, layers: {}, programs: {},
+    korg: { categories: [], banks: {} }, layers: {}, programs: {}, listen: { input: null, phrase: 'note' },
   };
 }
 
@@ -132,7 +133,13 @@ export function normalize(raw) {
   if (isObject(raw.footswitch)) {
     d.footswitch = { next: normalizeBinding(raw.footswitch.next), prev: normalizeBinding(raw.footswitch.prev) };
   }
-  if (raw.view === 'songs' || raw.view === 'layers' || raw.view === 'programs') d.view = raw.view;
+  if (['songs', 'layers', 'programs', 'listen'].includes(raw.view)) d.view = raw.view;
+  if (isObject(raw.listen)) {
+    d.listen = {
+      input: typeof raw.listen.input === 'string' && raw.listen.input ? raw.listen.input : null,
+      phrase: Object.hasOwn(PHRASES, raw.listen.phrase) ? raw.listen.phrase : 'note',
+    };
+  }
   d.korg = normalizeKorg(raw.korg);
   d.layers = normalizeLayers(raw.layers);
   d.programs = normalizePrograms(raw.programs);
@@ -191,7 +198,7 @@ export function setProgramBank(data, bank, names, readAt) {
 
 // Korg and program names are left out: they can always be read again from the Korg. Layers are the owner's work.
 export function exportData(data) {
-  const { korg, programs, ...rest } = data;
+  const { korg, programs, listen, ...rest } = data;   // listen: this PC's audio device, not worth sharing
   return JSON.stringify(rest, null, 2);
 }
 
