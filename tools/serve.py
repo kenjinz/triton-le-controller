@@ -9,6 +9,7 @@ import functools
 import json
 import os
 import re
+import socket
 import subprocess
 import webbrowser
 import http.server
@@ -119,9 +120,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._reply(200, {"path": f"recordings/{name}"})
 
 
+class Server(http.server.ThreadingHTTPServer):
+    """Owns its port alone. On Windows, SO_REUSEADDR lets a second server bind a port that is in use, and the
+    browser then keeps talking to the older (possibly outdated) one, so reuse is off and the port is exclusive."""
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 if __name__ == "__main__":
     handler = functools.partial(Handler, directory=str(WEB))
-    with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler) as httpd:
+    try:
+        server = Server(("127.0.0.1", PORT), handler)
+    except OSError:
+        print(f"Port {PORT} is already in use: another TRITON Le controller window is probably still open.\n"
+              f"Close every controller window, then start it again.")
+        sys.exit(1)
+    with server as httpd:
         url = f"http://localhost:{PORT}/"
         print(f"TRITON Le controller: {url}   (close this window to stop)")
         if "--no-browser" not in sys.argv:
