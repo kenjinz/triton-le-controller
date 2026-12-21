@@ -6,7 +6,6 @@ import { BANKS, parseCombiId } from '../korg.js';
 import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced, isMine } from '../nav.js';
 import { setRename, toggleFavourite, exportData, importData, setKorgCategories, setKorgBank } from '../store.js';
 import { syncNames } from '../korg-sync.js';
-import { openContextMenu } from './context-menu.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad2 = n => String(n).padStart(2, '0');
@@ -33,7 +32,7 @@ function el(tag, props = {}, ...children) {
 }
 
 export function mountCombiPanel(root, { combis, getData, setData, selection, midi = null, sysex = false,
-  onLayersChanged = () => {}, player = null }) {
+  openLayers, namesReader, onLayersChanged = () => {}, player = null }) {
   const byId = new Map(combis.map(c => [c.id, c]));
   const state = {
     bank: parseCombiId(getData().lastSelected)?.bank ?? 'A',
@@ -126,7 +125,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     const pick = editing
       ? el('div', { className: 'pick editing', dataset: { id: c.id } }, ...parts)
       : el('button', {
-        type: 'button', className: 'pick', dataset: { id: c.id }, tabIndex: c.id === state.focused ? 0 : -1,
+        type: 'button', className: 'pick', title: 'Double-click for layers · Right-click for options', dataset: { id: c.id }, tabIndex: c.id === state.focused ? 0 : -1,
       }, ...parts);
     const star = el('button', {
       type: 'button', className: `star${fav ? ' on' : ''}`, dataset: { id: c.id },
@@ -177,7 +176,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
   function renderSyncControls() {
     const chosen = bankBoxes.filter(b => b.checked).length;
     syncEstimate.textContent = chosen ? estimate(chosen) : '';
-    syncStart.disabled = state.syncing || !chosen || !sysex;
+    syncStart.disabled = state.syncing || namesReader?.running || !chosen || !sysex;
     for (const box of bankBoxes) box.disabled = state.syncing;
     syncCancel.disabled = state.syncing;
   }
@@ -196,7 +195,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
 
   async function startSync() {
     const banks = bankBoxes.filter(b => b.checked).map(b => b.dataset.bank);
-    if (!banks.length || !sysex || state.syncing) return;
+    if (!banks.length || !sysex || state.syncing || namesReader?.running) return;
     state.syncing = true;
     renderSyncControls();
     let count = 0;
@@ -307,25 +306,52 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     const btn = e.target.closest('button');
     if (!btn) return;
     const id = btn.dataset.id;
-    if (btn.classList.contains('pick')) { state.focused = id; select(id); }
+    if (btn.classList.contains('pick')) { state.focused = id; if (e.detail < 2) select(id); }
     else if (btn.classList.contains('star')) { setData(toggleFavourite(getData(), id)); render(); focusCell(id); }
     else if (btn.classList.contains('edit')) startRename(id);
   });
-  // Right-click (or the Menu key) on a combination: play it from the PC, or just select it.
-  grid.addEventListener('contextmenu', e => {
-    const pick = e.target.closest('.pick');
-    if (!pick || state.editing) return;
-    const id = pick.dataset.id;
-    openContextMenu(e, [
-      { label: `▶  Play ${id} – hear it on the PC`, className: 'menu-play', disabled: !player,
-        action: async () => { state.focused = id; player.open(); await select(id); } },
-      { label: `Select ${id} on the Korg`, action: () => { state.focused = id; select(id); } },
-      { label: 'Rename…', action: () => startRename(id) },
-    ]);
-  });
   grid.addEventListener('dblclick', e => {
     const pick = e.target.closest('button.pick');
-    if (pick && !state.editing) startRename(pick.dataset.id);
+    if (pick && !state.editing) openLayers(pick.dataset.id, false);
+  });
+  const menu = el('div', { className: 'combi-menu', popover: 'auto', role: 'group', 'aria-label': 'Combination actions' });
+  root.append(menu);
+  grid.addEventListener('contextmenu', e => {
+    const pick = e.target.closest('.cell')?.querySelector('button.pick');
+    if (!pick || state.editing) return;
+    e.preventDefault();
+    const id = pick.dataset.id;
+    state.focused = id;
+    pick.focus({ preventScroll: true });
+    const action = (label, run) => {
+      const button = el('button', { type: 'button' }, label);
+      button.onclick = () => { menu.hidePopover(); run(); };
+      return button;
+    };
+    menu.replaceChildren(
+      el('strong', {}, id + ' · ' + displayName(byId.get(id), getData())),
+      ...(player ? [action(`▶  Play ${id} – hear it on the PC`, async () => { player.open(); await select(id); })] : []),
+      action('View layers', () => openLayers(id, false)),
+      action('Add to Layers for comparison', () => openLayers(id, true)),
+      action('Rename', () => startRename(id)),
+      action(getData().favourites.includes(id) ? 'Remove from favourites' : 'Add to favourites', () => {
+        setData(toggleFavourite(getData(), id));
+        render();
+        focusCell(id);
+      }));
+    menu.showPopover();
+    const rect = pick.getBoundingClientRect();
+    menu.style.left = Math.max(0, Math.min(e.clientX || rect.left, innerWidth - menu.offsetWidth)) + 'px';
+    menu.style.top = Math.max(0, Math.min(e.clientY || rect.bottom, innerHeight - menu.offsetHeight)) + 'px';
+    menu.querySelector('button').focus();
+  });
+  menu.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Tab') { menu.hidePopover(); return; }
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const items = [...menu.querySelectorAll('button')];
+    items.at((items.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1)) % items.length).focus();
   });
   grid.addEventListener('focusin', e => {
     const pick = e.target.closest('.pick');
@@ -406,5 +432,6 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
   // Scroll to where the user left off, without claiming that is what the Korg is playing.
   grid.querySelector(`.pick[data-id="${state.focused}"]`)?.scrollIntoView({ block: 'center' });
 
-  return { refresh: render };
+  namesReader?.subscribe(refreshAfterSync);
+  return { refresh: render, get syncing() { return state.syncing; } };
 }

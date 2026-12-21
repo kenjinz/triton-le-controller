@@ -11,7 +11,8 @@ import { mountProgramPanel } from './ui/program-panel.js';
 import { mountListenPanel } from './ui/listen-panel.js';
 import { createAudioInput } from './audio/audio-input.js';
 import { createPlayer } from './ui/player.js';
-import { createNamesReader } from './program-names.js';
+import { connectConfig } from './config.js';
+import { createNamesReader, nameBanks } from './program-names.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
@@ -23,9 +24,20 @@ const STATUS_TEXT = {
 };
 
 const storage = window.localStorage;
-let data = loadData(storage);
+const configStatus = document.getElementById('config-status');
+const refreshNames = document.getElementById('refresh-names');
+const summary = document.getElementById('names-summary');
+const config = configStatus && await connectConfig(storage, (message, error = false) => {
+  configStatus.textContent = message;
+  configStatus.classList.toggle('error', error);
+});
+if (config) {
+  window.addEventListener('pagehide', config.flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) config.flush(); });
+}
+let data = config?.data ?? loadData(storage);
 const getData = () => data;
-const setData = next => { data = next; saveData(storage, data); };
+const setData = next => { data = next; if (config) config.save(data); else saveData(storage, data); };
 
 const portSelect = document.getElementById('port-select');
 const channelSelect = document.getElementById('channel-select');
@@ -95,20 +107,53 @@ async function start() {
   }
   selection = createSelection({ getMidi: () => midi, getData, setData, sysex,
     setNotice: t => { if (noticeEl) noticeEl.textContent = t; } });
-  if (midi && sysex) selection.checkMode();   // Program mode is switched back on the first Combination
+  const modeCheck = midi && sysex && selection.checkMode();   // Program mode is switched back on the first Combination
   // The Layers switch and Discard change which Combinations play my version: the ✎ marks elsewhere follow.
   const onLayersChanged = () => { panels.combis?.refresh(); panels.songs?.refresh(); };
   const namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData });
+  function openLayers(id, compare) {
+    if (!compare && selection.current !== id && selection.pending !== id) selection.select(id);
+    showView('layers');
+    panels.layers.open(id);
+  }
   const audioInput = createAudioInput({ getData, setData });
   const player = createPlayer(document.body, { combis: COMBIS, getData, midi, selection, audioInput });
   playBtn?.addEventListener('click', () => player.toggle());
-  const deps = { combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader, audioInput, player };
+  const deps = { openLayers, combis: COMBIS, getData, setData, midi, selection, sysex, onLayersChanged, namesReader,
+    audioInput, player };
   panels.combis = mountCombiPanel(views.combis, deps);
   panels.programs = mountProgramPanel(views.programs, deps);
   panels.songs = mountSongPanel(views.songs, deps);
   panels.layers = mountLayerPanel(views.layers, deps);
   if (views.listen) panels.listen = mountListenPanel(views.listen, deps);
   showView(data.view);
+  if (refreshNames) {
+    function renderSummary() {
+      const { combinations, programs } = nameBanks(data);
+      const count = 7 - combinations.length - programs.length;
+      const dates = [...Object.values(data.korg.banks).map(b => b.syncedAt),
+        ...Object.values(data.programs).map(b => b.readAt)];
+      const latest = count ? new Date(Math.max(...dates.map(Date.parse))).toLocaleString() : '';
+      summary.textContent = namesReader.text || (count
+        ? `Names loaded · ${count}/7 banks · Last synced ${latest}` : 'No saved Korg names');
+      summary.classList.toggle('error', namesReader.error);
+      refreshNames.disabled = !sysex || !midi || namesReader.running;
+      portSelect.disabled = !midi || !portSelect.options.length || namesReader.running;
+      channelSelect.disabled = namesReader.running;
+    }
+    namesReader.subscribe(renderSummary);
+    renderSummary();
+    const read = all => {
+      if (!sysex || midi?.status !== 'ready' || panels.combis.syncing) {
+        summary.textContent = 'Check MIDI output and wait for any current read to finish.';
+        return;
+      }
+      return namesReader.read(nameBanks(data, all));
+    };
+    refreshNames.onclick = () => read(true);
+    await modeCheck;
+    if (sysex && midi?.status === 'ready') read(false);
+  }
 }
 
 portSelect.addEventListener('change', () => {

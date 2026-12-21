@@ -115,7 +115,7 @@ function normalizePrograms(raw) {
 }
 
 // Turn any parsed object into valid Data: unknown/invalid entries are dropped, missing fields defaulted.
-function normalize(raw) {
+export function normalize(raw) {
   const d = defaultData();
   if (isObject(raw.renames)) {
     for (const [id, name] of Object.entries(raw.renames)) {

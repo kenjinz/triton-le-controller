@@ -1,6 +1,7 @@
 """Serve web/ on http://127.0.0.1:8765 with correct MIME types (Windows' registry can map .js to text/plain).
 
-Also takes the Listen tab's recordings: POST /api/recordings?name=<file>.wav|.json saves into recordings/ (gitignored).
+Also keeps the controller's settings in config/ (GET/POST /api/config, see config_store.py) and takes the Listen
+tab's recordings: POST /api/recordings?name=<file>.wav|.json saves into recordings/ (gitignored).
 Only same-page requests can save: the custom X-Triton-Save header makes any other web site's request need a CORS
 preflight, which this server never grants.
 """
@@ -15,9 +16,12 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
+from config_store import ConfigStore, Conflict, encode
+
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8765
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
+CONFIG = ConfigStore(ROOT / "config")
 RECORDINGS = Path(os.environ.get("TRITON_RECORDINGS") or ROOT / "recordings")   # override: tests
 MAX_BYTES = 64 * 1024 * 1024
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.(wav|json)$")
@@ -40,6 +44,43 @@ def check_upload(name, body):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def config_request(self):
+        host = self.headers.get('Host')
+        port = self.server.server_port
+        if (host not in (f'localhost:{port}', f'127.0.0.1:{port}')
+                or self.headers.get('X-Triton-Config') != '1'
+                or self.headers.get('Origin', f'http://{host}') != f'http://{host}'):
+            self.send_error(403)
+            return
+        try:
+            if self.command == 'GET':
+                result = CONFIG.load()
+            else:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 8 * 1024 * 1024 or self.headers.get_content_type() != 'application/json':
+                    self.send_error(400)
+                    return
+                body = json.loads(self.rfile.read(length))
+                result = {'revision': CONFIG.save(body['revision'], body['data'])}
+            payload = encode(result)
+        except Conflict:
+            self.send_error(409)
+            return
+        except (ValueError, TypeError, KeyError, OSError, RecursionError):
+            self.send_error(500, 'Cannot read or save controller configuration')
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_GET(self):
+        if self.path == '/api/config':
+            return self.config_request()
+        return super().do_GET()
+
+
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                       ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
                       ".json": "application/json", ".webmanifest": "application/manifest+json",
@@ -58,6 +99,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == '/api/config':
+            return self.config_request()
         url = urlparse(self.path)
         if url.path != "/api/recordings":
             return self._reply(404, {"error": "not found"})

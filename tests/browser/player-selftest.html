@@ -122,13 +122,13 @@
     const tile = $('#panel-root .pick[data-id="A001"]');
     tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
     await wait();
-    const menu = $('.context-menu');
+    const menu = $('.combi-menu');
     const items = menu ? [...menu.querySelectorAll('button')].map(b => b.textContent) : [];
-    check('right-click a combination: menu with Play, Select, Rename', items.length === 3 && items[0].includes('Play A001')
-      && items[1].includes('Select A001') && items[2].startsWith('Rename'), items.join(' | '));
-    check('menu takes focus on Play', document.activeElement === menu?.querySelector('.menu-play'));
-    menu.querySelector('.menu-play').click(); await wait(100);
-    check('Play: menu gone, player shown, the combination selected', !$('.context-menu') && !appPlayer().hidden
+    check('right-click a combination: Play comes first in the menu, then View layers', menu?.matches(':popover-open')
+      && items[0].includes('Play A001') && items[1] === 'View layers', items.join(' | '));
+    check('menu takes focus on Play', document.activeElement === menu?.querySelector('button'));
+    menu.querySelector('button').click(); await wait(100);
+    check('Play: menu gone, player shown, the combination selected', !menu.matches(':popover-open') && !appPlayer().hidden
       && SENT.includes('c3 01'), JSON.stringify(SENT));
     check('player title follows the selection', appPlayer().querySelector('.player-sound').textContent.startsWith('A001'),
       appPlayer().querySelector('.player-sound').textContent);
@@ -150,16 +150,6 @@
     check('... and opens it', !appPlayer().hidden);
     $('#play-toggle').click();
 
-    const tile2 = $('#panel-root .pick[data-id="A001"]');
-    tile2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
-    await wait();
-    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    check('a click elsewhere closes the menu', !$('.context-menu'));
-    tile2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
-    await wait();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    check('Esc closes the menu', !$('.context-menu'));
 
     $('#tab-programs').click(); await wait();
     SENT.length = 0;
@@ -170,6 +160,14 @@
     $('.context-menu .menu-play').click(); await wait(150);
     check('Play a program: Program mode, then A005, player open', SENT.includes('f0 42 33 63 4e 02 f7') && SENT.includes('c3 05')
       && !appPlayer().hidden && appPlayer().querySelector('.player-sound').textContent.startsWith('Program A005'), JSON.stringify(SENT));
+    prog.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }));
+    await wait();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check('Esc closes the program menu', !$('.context-menu'));
+    prog.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }));
+    await wait();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    check('a click elsewhere closes it', !$('.context-menu'));
   } catch (e) {
     check('no exception', false, e.stack || String(e));
   }

@@ -95,3 +95,8 @@ test('serve.py saves recordings only with the header, a safe name and real conte
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('config server and store (tests/config_server_test.py)', { skip: !PY && 'Python not found', timeout: 60_000 }, () => {
+  const run = spawnSync(PY, [join(ROOT, 'tests', 'config_server_test.py')], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+});
