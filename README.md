@@ -22,7 +22,7 @@ The first part is a **Combination browser**: a page in Chrome (or Edge) that lis
 - **Layers** keeps multiple combinations open across tab switches and reopens them (folded or expanded) the next time
   the app starts, without selecting anything on the Korg. **+ Add combination** opens another one to compare
   without changing the sound. Click its name to fold or expand it. Removing a
-  section keeps your edits. The list of sections resets on reload.
+  section keeps your edits.
 - Each section shows eight timbres, their program labels and key ranges over a 61-key piano. Use **Select** to play a
   combination, or click an editable layer to select its combination and edit it in place. You can
   drag a layer's key range, pick its sound (Program), set volume and octave, switch it on or off. Switch between
