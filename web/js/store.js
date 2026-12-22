@@ -229,6 +229,13 @@ export function exportData(data) {
   return JSON.stringify(rest, null, 2);
 }
 
+// An imported file brings names, favourites, songs, layers and last selection; this PC keeps its MIDI port and
+// channel, what was read from the Korg, its audio device, its open Layers and its theme.
+export function importInto(current, imported) {
+  const { port, channel, korg, programs, listen, layersOpen, theme } = current;
+  return { ...imported, port, channel, korg, programs, listen, layersOpen, theme };
+}
+
 export function importData(text) {
   let raw;
   try {

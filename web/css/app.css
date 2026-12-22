@@ -29,6 +29,7 @@
   --amber: #8a5a00;
   --amber-strong: #b07800;
   --wave-bg: #dfe9e7;
+  --wave-ink: #12302c;       /* recording waveform */
   --chip-bg: var(--ink);
   --accent-ink: var(--lcd-ink);
   --link: var(--focus);
@@ -68,6 +69,7 @@
   --amber: #e2b453;
   --amber-strong: #e8b84a;
   --wave-bg: #1d2a28;
+  --wave-ink: #7fd1c4;
   --chip-bg: #4d565f;
   --accent-ink: var(--lcd);
   --link: #7ab3ef;

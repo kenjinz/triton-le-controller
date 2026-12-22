@@ -1,4 +1,5 @@
 """Exercise the real localhost API against a temporary directory."""
+import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import serve
-from config_store import ConfigStore, FILES
+from config_store import ConfigStore, FILES, encode
 
 
 class Handler(serve.Handler):
@@ -90,6 +91,15 @@ class ConfigTest(unittest.TestCase):
         self.request(dict(revision=loaded['revision'], data=changed))
         self.assertEqual(json.loads((self.folder / 'workspace.json').read_text('utf-8')),
                          {'layersOpen': [{'id': 'A000', 'expanded': True}], 'theme': 'dark'})
+
+    def test_revision_ignores_defaults_for_missing_optional_files(self):
+        # A folder saved by a server without workspace.json must keep its revision when a newer server adds the
+        # defaults, or the browser reports a false "changed in another window" conflict after an update.
+        self.request(dict(revision=self.request()['revision'], data=self.data))
+        (self.folder / 'workspace.json').unlink()
+        loaded = self.request()
+        on_disk = {k: v for k, v in loaded['data'].items() if k not in ('layersOpen', 'theme')}
+        self.assertEqual(loaded['revision'], hashlib.sha256(encode(on_disk)).hexdigest())
 
     def test_invalid_workspace_values_are_refused(self):
         revision = self.request()['revision']

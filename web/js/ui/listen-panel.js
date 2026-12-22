@@ -171,7 +171,7 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
     const { width, height } = canvas;
     g.clearRect(0, 0, width, height);
     const mid = height / 2;
-    g.fillStyle = '#12302c';
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave-ink').trim() || '#12302c';
     const mono = channels[0].map((s, i) => (s + channels[1][i]) / 2);
     waveformColumns(mono, width).forEach(([lo, hi], x) => {
       g.fillRect(x, mid - hi * mid, 1, Math.max(1, (hi - lo) * mid));
@@ -181,6 +181,7 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
   function renderList() {
     listEl.replaceChildren(...state.recordings.map(r => {
       const canvas = el('canvas', { className: 'wave', width: 600, height: 80 });
+      canvas.channels = r.channels;   // kept for a redraw when the theme changes
       drawWave(canvas, r.channels);
       const where = r.saved
         ? el('span', { className: 'saved', title: 'Saved in the project folder' }, `Saved: ${r.saved}`)
@@ -218,5 +219,8 @@ export function mountListenPanel(root, { combis, getData, setData, midi = null, 
   selection.subscribe(render);
   audioInput.refreshInputs();
   render();
+  // The waveform colour comes from the theme: redraw the canvases (not the cards, so playback is not interrupted).
+  new MutationObserver(() => { for (const c of listEl.querySelectorAll('canvas.wave')) drawWave(c, c.channels); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   return { refresh: () => { render(); if (!audioInput.on) audioInput.refreshInputs(); } };
 }

@@ -75,12 +75,15 @@ class ConfigStore:
                 if not isinstance(part, dict) or part.keys() != set(keys):
                     raise ValueError('Invalid configuration file')
                 data.update(part)
+        # The revision covers only what is on disk, so filling in defaults for optional files a newer version added
+        # does not look like a change made in another window.
+        revision = hashlib.sha256(encode(data)).hexdigest()
         if data:
             for name, defaults in OPTIONAL.items():
                 if not (self.directory / name).exists():
                     data.update(defaults)
             validate(data)
-        return {'revision': hashlib.sha256(encode(data)).hexdigest(), 'data': data or None}
+        return {'revision': revision, 'data': data or None}
 
     def load(self):
         with LOCK:

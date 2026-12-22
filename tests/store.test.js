@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STORAGE_KEY, SCHEMA_VERSION, defaultData, loadData, saveData, setRename, toggleFavourite,
   exportData, importData, setKorgCategories, setKorgBank, setLayer, discardLayer, setProgramBank, setLayersOpen,
-  setTheme } from '../web/js/store.js';
+  setTheme, importInto } from '../web/js/store.js';
 import { fakeCombi } from './helpers/fake-korg.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -287,4 +287,19 @@ test('setLayersOpen and setTheme normalise and leave the input untouched', () =>
   assert.equal(d2.theme, 'dark');
   assert.equal(d1.theme, null);
   assert.equal(setTheme(d2, 'purple').theme, null);
+});
+
+test('importInto takes names, songs and layers from the file but keeps this PC\'s settings', () => {
+  const current = { ...defaultData(), port: 'p1', channel: 7, theme: 'dark', listen: { input: 'qc', phrase: 'chord' },
+    layersOpen: [{ id: 'A007', expanded: true }], renames: { A001: 'old' } };
+  const imported = importData('{"renames":{"A002":"new"},"songs":[{"id":"s","name":"Amaranth","steps":["A007"]}]}');
+  const d = importInto(current, imported);
+  assert.deepEqual(d.renames, { A002: 'new' });
+  assert.equal(d.songs[0].name, 'Amaranth');
+  assert.equal(d.port, 'p1');
+  assert.equal(d.channel, 7);
+  assert.equal(d.theme, 'dark');
+  assert.deepEqual(d.listen, { input: 'qc', phrase: 'chord' });
+  assert.deepEqual(d.layersOpen, [{ id: 'A007', expanded: true }]);
+  assert.equal(d.korg, current.korg);
 });

@@ -85,6 +85,23 @@
       && /\.json$/.test(saves[1].url) && JSON.parse(saves[1].opts.body).sound === 'A001 Piano Pad', saves.map(s => s.url).join(' '));
     check('card says where it was saved', card.querySelector('.saved')?.textContent.startsWith('Saved: recordings/'));
     check('card has a player', Boolean(card.querySelector('audio')?.src.startsWith('blob:')));
+    // The waveform is drawn in the theme's --wave-ink, and redrawn when the theme changes.
+    const waveInk = () => {
+      const c = L('.recording .wave');
+      const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      for (let i = 3; i < px.length; i += 4) if (px[i] > 200) return `rgb(${px[i - 3]}, ${px[i - 2]}, ${px[i - 1]})`;
+      return 'nothing drawn';
+    };
+    const ink = () => { const probe = document.createElement('i'); probe.style.color = 'var(--wave-ink)'; document.body.append(probe);
+      const c = getComputedStyle(probe).color; probe.remove(); return c; };
+    const near = (a, b) => { const x = a.match(/\d+/g)?.map(Number), y = b.match(/\d+/g)?.map(Number);
+      return Boolean(x && y) && x.slice(0, 3).every((v, i) => Math.abs(v - y[i]) <= 3); };   // canvas colour rounding
+    document.documentElement.dataset.theme = 'light'; await wait();
+    const lightInk = waveInk();
+    check('waveform uses the light --wave-ink', near(lightInk, ink()) && near(lightInk, 'rgb(18, 48, 44)'), lightInk + ' vs ' + ink());
+    document.documentElement.dataset.theme = 'dark'; await wait();
+    check('waveform redrawn in the dark --wave-ink', near(waveInk(), ink()) && !near(waveInk(), lightInk), waveInk() + ' vs ' + ink());
+    document.documentElement.dataset.theme = 'light'; await wait();
 
     // silent input
     amp = 0; L('.listen-free').click(); await wait(100);
