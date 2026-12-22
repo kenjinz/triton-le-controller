@@ -100,6 +100,7 @@ function runPage(server, url, profile, realTime = false) {
 const PAGES = [
   { page: 'ui-selftest.html', min: 25 },
   { page: 'layers-selftest.html', min: 15 },
+  { page: 'layers-reopen-selftest.html', min: 11 },
   { page: 'programs-selftest.html', min: 8 },
   { page: 'listen-selftest.html', min: 20 },
   { page: 'player-selftest.html', min: 30 },

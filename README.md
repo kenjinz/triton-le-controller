@@ -19,7 +19,8 @@ The first part is a **Combination browser**: a page in Chrome (or Edge) that lis
 - Double-click a combination to select it and open **Layers**. Right-click for **View layers**, **Add to song ▸**
   (pick a song, or **+ New song**; with no songs yet it makes one) and **Rename**. The pencil and F2 also rename;
   the ☆ star marks favourites.
-- **Layers** keeps multiple combinations open across tab switches. **+ Add combination** opens another one to compare
+- **Layers** keeps multiple combinations open across tab switches and reopens them (folded or expanded) the next time
+  the app starts, without selecting anything on the Korg. **+ Add combination** opens another one to compare
   without changing the sound. Click its name to fold or expand it. Removing a
   section keeps your edits. The list of sections resets on reload.
 - Each section shows eight timbres, their program labels and key ranges over a 61-key piano. Use **Select** to play a

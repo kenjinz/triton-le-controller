@@ -2,7 +2,9 @@
 // hosts the live controls, which follow the Korg's single temporary buffer.
 import { displayName, filterCombis } from '../nav.js';
 
-export function mountWorkspace(root, { el, combis, getData, selection, controls, live, names, preview, activate, request }) {
+// `saved` (the last session's open combinations) is restored once; `remember` gets the list after every change.
+export function mountWorkspace(root, { el, combis, getData, selection, controls, live, names, preview, activate, request,
+  saved = [], remember = () => {} }) {
   const cards = new Map();
   const byId = new Map(combis.map(c => [c.id, c]));
   const button = (label, className, onclick) => {
@@ -37,6 +39,10 @@ export function mountWorkspace(root, { el, combis, getData, selection, controls,
   const collapse = button('Collapse all', 'quiet collapse-all', () => {
     for (const card of cards.values()) expand(card, false);
   });
+  let restoring = false;
+  const persist = () => {
+    if (!restoring) remember([...cards.values()].map(c => ({ id: c.id, expanded: !c.content.hidden })));
+  };
   const empty = el('p', {}, 'Pick a combination first or use Add combination to inspect its layers.');
   const stack = el('div', { className: 'layer-stack' });
   root.replaceChildren(el('div', { className: 'layer-tools' }, add, collapse, names), picker, empty, stack);
@@ -45,6 +51,7 @@ export function mountWorkspace(root, { el, combis, getData, selection, controls,
     card.content.hidden = !expanded;
     card.toggle.setAttribute('aria-expanded', String(expanded));
     if (card.active) controls.hidden = !expanded;
+    persist();
     if (expanded) request(card);
   }
 
@@ -59,6 +66,7 @@ export function mountWorkspace(root, { el, combis, getData, selection, controls,
       cards.delete(id);
       section.remove();
       empty.hidden = cards.size > 0;
+      persist();
       add.focus();
     });
     close.setAttribute('aria-label', 'Remove ' + id + ' from Layers');
@@ -70,6 +78,7 @@ export function mountWorkspace(root, { el, combis, getData, selection, controls,
     stack.append(section);
     empty.hidden = true;
     toggle.setAttribute('aria-expanded', 'true');
+    persist();
     return card;
   }
 
@@ -103,5 +112,15 @@ export function mountWorkspace(root, { el, combis, getData, selection, controls,
     expand(card, true);
     reveal(card);
   }
+  // Last session's cards come back as they were; reading them is left to the panel (only expanded ones, tab shown).
+  restoring = true;
+  for (const { id, expanded } of saved) {
+    if (!byId.has(id)) continue;
+    const card = ensure(id);
+    card.content.hidden = !expanded;
+    card.toggle.setAttribute('aria-expanded', String(expanded));
+  }
+  restoring = false;
+
   return { cards, ensure, update, open };
 }

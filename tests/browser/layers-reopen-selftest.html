@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- Layers reopen self-test: the app restores last time's open combinations at start-up. Run by tests/ui.test.js -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-programs" class="tab" type="button" data-view="programs">Programs</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<output id="notice" class="notice"></output><output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<main><section id="panel-root"></section><section id="programs-root" hidden></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
+<script>
+  localStorage.clear();
+  window.SENT = [];
+  // SysEx requests are answered through MIDI_IN by the simulated Korg (tests/helpers/fake-korg.js), with
+  // window.KORG_OPTS as its options, unless window.KORG_SILENT is set.
+  const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
+    send: b => {
+      window.SENT.push([...b].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const reply = b[0] === 0xF0 && !window.KORG_SILENT && window.KORG_REPLY?.([...b]);
+      if (reply) setTimeout(() => window.MIDI_IN(reply), 1);
+    } };
+  window.PORT = port;
+  window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
+  window.ACCESS = { outputs: new Map([['q', port]]), inputs: new Map([['in', window.INPUT]]), onstatechange: null };
+  navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
+</script>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const saved = () => JSON.parse(localStorage.getItem('tritonle.v1'));
+  const card = id => $('.layer-card[data-id="' + id + '"]');
+  const ids = () => [...document.querySelectorAll('.layer-card')].map(c => c.dataset.id).join(',');
+  const open = () => saved().layersOpen.map(c => c.id + (c.expanded ? '+' : '-')).join(',');
+  const fire = (node, type) => node.dispatchEvent(new Event(type, { bubbles: true }));
+  try {
+    const fake = await import('/tests/helpers/fake-korg.js');
+    window.KORG_REPLY = b => fake.korgReply(b, window.KORG_OPTS ?? {});
+    // Last session: Layers tab showing; A007 (my version: T1 volume 60) and A020 expanded, A011 collapsed.
+    localStorage.setItem('tritonle.v1', JSON.stringify({ version: 3, view: 'layers',
+      layers: { A007: { base: fake.fakeCombi('A', 7), overrides: { t1: { volume: 60 } }, use: 'mine' },
+        A011: { base: fake.fakeCombi('A', 11), overrides: { t1: { volume: 80 } }, use: 'original' } },
+      layersOpen: [{ id: 'A007', expanded: true }, { id: 'A011', expanded: false }, { id: 'A020', expanded: true }] }));
+    await import('/web/js/app.js');
+    await wait(400);
+    check('restored cards in saved order', ids() === 'A007,A011,A020', ids());
+    check('collapsed card stays collapsed', card('A011')?.querySelector('.layer-content').hidden === true
+      && card('A007')?.querySelector('.layer-content').hidden === false);
+    check('start-up selects nothing on the Korg', !SENT.some(m => /^(b3|c3) /.test(m)), JSON.stringify(SENT));
+    const reads = SENT.filter(m => m.startsWith('f0 42 33 63 1d 20 '));
+    check('only expanded cards are read', reads.length === 2 && reads.some(m => m.includes(' 1d 20 07 '))
+      && reads.some(m => m.includes(' 1d 20 14 ')) && !reads.some(m => m.includes(' 1d 20 0b ')), JSON.stringify(reads));
+    check('my version shown on a restored card', card('A007')?.querySelector('.lane-meta')?.textContent.includes('60'),
+      card('A007')?.textContent);
+    check('nothing is re-saved by restoring', open() === 'A007+,A011-,A020+', open());
+
+    card('A020').querySelector('.layer-remove').click(); await wait();
+    check('close is remembered', open() === 'A007+,A011-', open());
+    card('A011').querySelector('.layers-lcd').click(); await wait(150);
+    check('expand is remembered', open() === 'A007+,A011+', open());
+    $('.collapse-all').click(); await wait();
+    check('collapse all is remembered', open() === 'A007-,A011-', open());
+    $('.layer-add').click();
+    $('.layer-picker input').value = 'A021'; fire($('.layer-picker input'), 'input');
+    $('.layer-results button').click(); await wait(150);
+    check('adding is remembered', open() === 'A007-,A011-,A021+', open());
+    check('the open list goes to the config like other data', 'layersOpen' in saved() && saved().theme === null);
+  } catch (e) {
+    failed++; lines.push('FAIL exception: ' + e.stack);
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  $('#result').textContent = lines.join('\n');
+</script></body></html>
