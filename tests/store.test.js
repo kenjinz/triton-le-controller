@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STORAGE_KEY, SCHEMA_VERSION, defaultData, loadData, saveData, setRename, toggleFavourite,
-  exportData, importData, setKorgCategories, setKorgBank, setLayer, discardLayer, setProgramBank } from '../web/js/store.js';
+  exportData, importData, setKorgCategories, setKorgBank, setLayer, discardLayer, setProgramBank, setLayersOpen,
+  setTheme, importInto } from '../web/js/store.js';
 import { fakeCombi } from './helpers/fake-korg.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
@@ -12,6 +13,7 @@ test('defaults', () => {
     version: 3, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
     korg: { categories: [], banks: {} }, layers: {}, programs: {}, listen: { input: null, phrase: 'note' },
+    layersOpen: [], theme: null,
   });
   assert.deepEqual(loadData(mem()), defaultData());
 });
@@ -252,4 +254,52 @@ test('listen settings: kept when valid, reset when not', () => {
   assert.equal(load({ view: 'listen' }).view, 'listen');
   assert.deepEqual(load({ listen: { input: 5, phrase: 'nope' } }).listen, { input: null, phrase: 'note' });
   assert.deepEqual(load({ listen: 'x' }).listen, { input: null, phrase: 'note' });
+});
+
+const loadRaw = raw => { const s = mem(); s.setItem(STORAGE_KEY, JSON.stringify(raw)); return loadData(s); };
+
+test('layersOpen keeps valid ids once, in order', () => {
+  const d = loadRaw({ layersOpen: [{ id: 'A005', expanded: false }, { id: 'Z9' }, 'A001', { id: 'A005' }, { id: 'D000' },
+    { id: 'B010', expanded: 'yes' }] });
+  assert.deepEqual(d.layersOpen, [{ id: 'A005', expanded: false }, { id: 'B010', expanded: true }]);
+  assert.deepEqual(loadRaw({ layersOpen: 'A000' }).layersOpen, []);
+});
+
+test('theme accepts light, dark, otherwise null', () => {
+  assert.equal(loadRaw({ theme: 'dark' }).theme, 'dark');
+  assert.equal(loadRaw({ theme: 'light' }).theme, 'light');
+  for (const theme of ['blue', 1, null]) assert.equal(loadRaw({ theme }).theme, null, String(theme));
+  assert.equal(loadRaw({}).theme, null);
+});
+
+test('export leaves out layersOpen and theme', () => {
+  const out = JSON.parse(exportData({ ...defaultData(), layersOpen: [{ id: 'A000', expanded: true }], theme: 'dark' }));
+  assert.equal('layersOpen' in out, false);
+  assert.equal('theme' in out, false);
+});
+
+test('setLayersOpen and setTheme normalise and leave the input untouched', () => {
+  const d = defaultData();
+  const d1 = setLayersOpen(d, [{ id: 'A001', expanded: true }, { id: 'A001', expanded: false }, { id: 'X' }]);
+  assert.deepEqual(d1.layersOpen, [{ id: 'A001', expanded: true }]);
+  assert.deepEqual(d.layersOpen, []);
+  const d2 = setTheme(d1, 'dark');
+  assert.equal(d2.theme, 'dark');
+  assert.equal(d1.theme, null);
+  assert.equal(setTheme(d2, 'purple').theme, null);
+});
+
+test('importInto takes names, songs and layers from the file but keeps this PC\'s settings', () => {
+  const current = { ...defaultData(), port: 'p1', channel: 7, theme: 'dark', listen: { input: 'qc', phrase: 'chord' },
+    layersOpen: [{ id: 'A007', expanded: true }], renames: { A001: 'old' } };
+  const imported = importData('{"renames":{"A002":"new"},"songs":[{"id":"s","name":"Amaranth","steps":["A007"]}]}');
+  const d = importInto(current, imported);
+  assert.deepEqual(d.renames, { A002: 'new' });
+  assert.equal(d.songs[0].name, 'Amaranth');
+  assert.equal(d.port, 'p1');
+  assert.equal(d.channel, 7);
+  assert.equal(d.theme, 'dark');
+  assert.deepEqual(d.listen, { input: 'qc', phrase: 'chord' });
+  assert.deepEqual(d.layersOpen, [{ id: 'A007', expanded: true }]);
+  assert.equal(d.korg, current.korg);
 });

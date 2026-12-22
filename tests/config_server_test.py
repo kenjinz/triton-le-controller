@@ -1,4 +1,5 @@
 """Exercise the real localhost API against a temporary directory."""
+import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import serve
-from config_store import ConfigStore, FILES
+from config_store import ConfigStore, FILES, encode
 
 
 class Handler(serve.Handler):
@@ -32,7 +33,7 @@ class ConfigTest(unittest.TestCase):
         self.data = dict(version=3, layers={}, korg={'banks': {}, 'categories': []}, programs={},
                          songs=[], activeSong=None, port=None, channel=4, favourites=[], renames={'A000': 'Đàn'},
                          lastSelected=None, footswitch={'next': None, 'prev': None}, view='combis',
-                         listen={'input': None, 'phrase': 'note'})
+                         listen={'input': None, 'phrase': 'note'}, layersOpen=[], theme=None)
 
     def request(self, body=None, origin=None, expected=200):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
@@ -79,6 +80,32 @@ class ConfigTest(unittest.TestCase):
         self.request(dict(revision=loaded['revision'], data=changed))
         self.assertEqual(json.loads((self.folder / 'audio.json').read_text('utf-8')), {'listen': changed['listen']})
         self.assertNotEqual(saved['revision'], self.request()['revision'])
+
+    def test_folder_from_before_workspace_json_still_loads(self):
+        self.request(dict(revision=self.request()['revision'], data=self.data))
+        (self.folder / 'workspace.json').unlink()   # as written by a version without the Layers reopen / theme
+        loaded = self.request()
+        self.assertEqual(loaded['data']['layersOpen'], [])
+        self.assertIsNone(loaded['data']['theme'])
+        changed = dict(self.data, layersOpen=[{'id': 'A000', 'expanded': True}], theme='dark')
+        self.request(dict(revision=loaded['revision'], data=changed))
+        self.assertEqual(json.loads((self.folder / 'workspace.json').read_text('utf-8')),
+                         {'layersOpen': [{'id': 'A000', 'expanded': True}], 'theme': 'dark'})
+
+    def test_revision_ignores_defaults_for_missing_optional_files(self):
+        # A folder saved by a server without workspace.json must keep its revision when a newer server adds the
+        # defaults, or the browser reports a false "changed in another window" conflict after an update.
+        self.request(dict(revision=self.request()['revision'], data=self.data))
+        (self.folder / 'workspace.json').unlink()
+        loaded = self.request()
+        on_disk = {k: v for k, v in loaded['data'].items() if k not in ('layersOpen', 'theme')}
+        self.assertEqual(loaded['revision'], hashlib.sha256(encode(on_disk)).hexdigest())
+
+    def test_invalid_workspace_values_are_refused(self):
+        revision = self.request()['revision']
+        for bad in (dict(layersOpen='A000'), dict(theme='blue')):
+            self.request(dict(revision=revision, data=dict(self.data, **bad)), expected=500)
+        self.assertFalse(list(self.folder.iterdir()))
 
 
 class SinglePortTest(unittest.TestCase):

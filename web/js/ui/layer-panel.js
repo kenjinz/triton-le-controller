@@ -2,7 +2,7 @@
 // so a queued edit never sends another Combination's data to the current buffer.
 import { parseCombiId } from '../korg.js';
 import { mountWorkspace } from './layer-workspace.js';
-import { setLayer, discardLayer } from '../store.js';
+import { setLayer, discardLayer, setLayersOpen } from '../store.js';
 import { parseTimbres } from '../korg-sysex.js';
 import { readCombi, sendLive } from '../korg-live.js';
 import { createNamesReader, hasProgramNames } from '../program-names.js';
@@ -97,7 +97,10 @@ export function mountLayerPanel(root, { combis, getData, setData, selection, mid
 
   const live = el('div', { className: 'live-editor' }, status, readAgain, switchErrorEl, body);
   const names = el('div', { className: 'layers-message' }, namesStatus, readNamesBtn);
+  const sameList = (a, b) => a.length === b.length && a.every((c, i) => c.id === b[i].id && c.expanded === b[i].expanded);
   const workspace = mountWorkspace(root, { el, combis, getData, selection, controls, live, names,
+    saved: getData().layersOpen ?? [],
+    remember: list => { if (!sameList(list, getData().layersOpen ?? [])) setData(setLayersOpen(getData(), list)); },
     preview, activate, request: card => {
       if (card.id === selection.current) follow(card.id);
       else load();

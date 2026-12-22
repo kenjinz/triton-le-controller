@@ -19,9 +19,12 @@ The first part is a **Combination browser**: a page in Chrome (or Edge) that lis
 - Double-click a combination to select it and open **Layers**. Right-click for **View layers**, **Add to song ▸**
   (pick a song, or **+ New song**; with no songs yet it makes one) and **Rename**. The pencil and F2 also rename;
   the ☆ star marks favourites.
-- **Layers** keeps multiple combinations open across tab switches. **+ Add combination** opens another one to compare
+- The ☾/☀ button in the header switches between the light and the dark theme (the piano keeps its look); until you
+  choose, the app follows the Windows setting.
+- **Layers** keeps multiple combinations open across tab switches and reopens them (folded or expanded) the next time
+  the app starts, without selecting anything on the Korg. **+ Add combination** opens another one to compare
   without changing the sound. Click its name to fold or expand it. Removing a
-  section keeps your edits. The list of sections resets on reload.
+  section keeps your edits.
 - Each section shows eight timbres, their program labels and key ranges over a 61-key piano. Use **Select** to play a
   combination, or click an editable layer to select its combination and edit it in place. You can
   drag a layer's key range, pick its sound (Program), set volume and octave, switch it on or off. Switch between
@@ -126,6 +129,7 @@ The original browser copy is retained under `tritonle.v1.before-migration`.
 | `songs.json` | Songs and active song |
 | `settings.json` | Custom names, favourites, MIDI preferences, footswitch bindings and last selection |
 | `audio.json` | The audio input and test phrase chosen for playing and the Listen tab (made on first change) |
+| `workspace.json` | The combinations open in the Layers tab and the light/dark theme choice (made on first change) |
 
 Wait for **Saved locally** before closing. To back up or transfer everything, copy the whole `config/` folder
 with the app closed. Use one running server and one editing window at a time. On a conflicting save, export

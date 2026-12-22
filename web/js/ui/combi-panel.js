@@ -4,7 +4,7 @@
 
 import { BANKS, parseCombiId } from '../korg.js';
 import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced, isMine } from '../nav.js';
-import { setRename, toggleFavourite, exportData, importData, setKorgCategories, setKorgBank } from '../store.js';
+import { setRename, toggleFavourite, exportData, importData, importInto, setKorgCategories, setKorgBank } from '../store.js';
 import { syncNames } from '../korg-sync.js';
 import { newSong, songId, nextSongName, addToSong } from '../setlist.js';
 
@@ -448,10 +448,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     if (!file) return;
     try {
       const imported = importData(await file.text());
-      // Keep this PC's MIDI port/channel and what was read from the Korg (names, sound names); take renames,
-      // favourites, songs, layers and last selection from the file.
-      const current = getData();
-      setData({ ...imported, port: current.port, channel: current.channel, korg: current.korg, programs: current.programs });
+      setData(importInto(getData(), imported));   // this PC's own settings stay (see store.js)
       showMessage(`Names imported from ${file.name}.`);
       render();
       onLayersChanged();   // the file's layers change the ✎ marks in the other panels

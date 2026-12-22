@@ -11,10 +11,12 @@ FILES = {
     'settings.json': ('version', 'renames', 'favourites', 'port', 'channel',
                       'lastSelected', 'footswitch', 'view'),
     'audio.json': ('listen',),
+    'workspace.json': ('layersOpen', 'theme'),
 }
 # Files added after config/ first existed: a folder without them still loads, with these values.
 OPTIONAL = {
     'audio.json': {'listen': {'input': None, 'phrase': 'note'}},
+    'workspace.json': {'layersOpen': [], 'theme': None},
 }
 LOCK = threading.Lock()
 
@@ -42,8 +44,10 @@ def validate(data):
     if data['version'] != 3 or not all(isinstance(data[k], dict) for k in
                                       ('korg', 'programs', 'layers', 'renames', 'footswitch')):
         raise ValueError('Invalid configuration')
-    if not all(isinstance(data[k], list) for k in ('songs', 'favourites')):
+    if not all(isinstance(data[k], list) for k in ('songs', 'favourites', 'layersOpen')):
         raise ValueError('Invalid list')
+    if data['theme'] not in (None, 'light', 'dark'):
+        raise ValueError('Invalid theme')
 
 
 class ConfigStore:
@@ -71,12 +75,15 @@ class ConfigStore:
                 if not isinstance(part, dict) or part.keys() != set(keys):
                     raise ValueError('Invalid configuration file')
                 data.update(part)
+        # The revision covers only what is on disk, so filling in defaults for optional files a newer version added
+        # does not look like a change made in another window.
+        revision = hashlib.sha256(encode(data)).hexdigest()
         if data:
             for name, defaults in OPTIONAL.items():
                 if not (self.directory / name).exists():
                     data.update(defaults)
             validate(data)
-        return {'revision': hashlib.sha256(encode(data)).hexdigest(), 'data': data or None}
+        return {'revision': revision, 'data': data or None}
 
     def load(self):
         with LOCK:

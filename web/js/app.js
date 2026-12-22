@@ -2,7 +2,7 @@
 
 import { COMBIS } from '../data/combis.js';
 import { requestAccess, MidiController } from './midi.js';
-import { loadData, saveData } from './store.js';
+import { loadData, saveData, setTheme } from './store.js';
 import { createSelection } from './selection.js';
 import { mountCombiPanel } from './ui/combi-panel.js';
 import { mountSongPanel } from './ui/song-panel.js';
@@ -13,6 +13,7 @@ import { createAudioInput } from './audio/audio-input.js';
 import { createPlayer } from './ui/player.js';
 import { connectConfig } from './config.js';
 import { createNamesReader, nameBanks } from './program-names.js';
+import { watchTheme, toggledChoice } from './theme.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
@@ -38,6 +39,13 @@ if (config) {
 let data = config?.data ?? loadData(storage);
 const getData = () => data;
 const setData = next => { data = next; if (config) config.save(data); else saveData(storage, data); };
+
+const theme = watchTheme({ doc: document, media: window.matchMedia?.('(prefers-color-scheme: dark)'),
+  getChoice: () => data.theme });
+document.getElementById('theme-toggle')?.addEventListener('click', () => {
+  setData(setTheme(data, toggledChoice(theme.shown())));
+  theme.apply();
+});
 
 const portSelect = document.getElementById('port-select');
 const channelSelect = document.getElementById('channel-select');

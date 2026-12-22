@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- Theme self-test: dark theme colours, readable text, piano unchanged. Run by tests/ui.test.js -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="/web/css/app.css"></head><body>
+<header class="topbar"><nav class="tabs"><button id="tab-combis" class="tab" type="button" data-view="combis">Combinations</button><button id="tab-programs" class="tab" type="button" data-view="programs">Programs</button><button id="tab-songs" class="tab" type="button" data-view="songs">Songs</button><button id="tab-layers" class="tab" type="button" data-view="layers">Layers</button></nav><div class="connection"><select id="port-select"></select><select id="channel-select"></select>
+<output id="notice" class="notice"></output><button id="theme-toggle" class="theme-toggle" type="button">☾</button><output id="status" class="status"></output><button id="panic" class="panic" type="button">Stop all notes</button></div></header>
+<div class="config-strip"><output id="config-status" role="status">Saved locally</output></div><main><section id="panel-root"></section><section id="programs-root" hidden></section><section id="songs-root" hidden></section><section id="layers-root" hidden></section></main><pre id="result">RUNNING</pre>
+<script>
+  localStorage.clear();
+  window.SENT = [];
+  // SysEx requests are answered through MIDI_IN by the simulated Korg (tests/helpers/fake-korg.js), with
+  // window.KORG_OPTS as its options, unless window.KORG_SILENT is set.
+  const port = { id: 'q', name: 'QUAD-CAPTURE', state: 'connected', connection: 'open', open() { return Promise.resolve(this); },
+    send: b => {
+      window.SENT.push([...b].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const reply = b[0] === 0xF0 && !window.KORG_SILENT && window.KORG_REPLY?.([...b]);
+      if (reply) setTimeout(() => window.MIDI_IN(reply), 1);
+    } };
+  window.PORT = port;
+  window.INPUT = { id: 'in', name: 'QUAD-CAPTURE', state: 'connected', onmidimessage: null };
+  window.MIDI_IN = bytes => window.INPUT.onmidimessage({ data: Uint8Array.from(bytes) });
+  window.ACCESS = { outputs: new Map([['q', port]]), inputs: new Map([['in', window.INPUT]]), onstatechange: null };
+  navigator.requestMIDIAccess = () => Promise.resolve(window.ACCESS);
+</script>
+<script type="module">
+  const lines = [];
+  let failed = 0;
+  const check = (name, ok, detail = '') => { if (!ok) failed++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  [' + detail + ']' : ''}`); };
+  const wait = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const saved = () => JSON.parse(localStorage.getItem('tritonle.v1'));
+  const rgba = s => { const m = s.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]; return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+  const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // The first painted background behind a node: its own colour, else the nearest ancestor's (gradients count by their
+  // middle colour when there is no plain colour).
+  function backdrop(node) {
+    for (let n = node; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      const c = rgba(cs.backgroundColor);
+      if (c[3] > 0.5) return c;
+      const stops = cs.backgroundImage.match(/rgba?\([^)]*\)/g);
+      if (stops) return rgba(stops[Math.floor(stops.length / 2)]);
+    }
+    return [255, 255, 255, 1];
+  }
+  const ratio = node => contrast(rgba(getComputedStyle(node).color), backdrop(node));
+  const pianoLook = () => ['.piano .pkey.w', '.piano .pkey.b', '.piano-felt', '.piano-label'].map(s => {
+    const cs = getComputedStyle($(s));
+    return [s, cs.backgroundColor, cs.backgroundImage, cs.borderRightColor, cs.color].join(' | ');
+  }).join('\n');
+  const setTheme = async want => { if (document.documentElement.dataset.theme !== want) $('#theme-toggle').click(); await wait(); };
+  try {
+    const fake = await import('/tests/helpers/fake-korg.js');
+    window.KORG_REPLY = b => fake.korgReply(b, window.KORG_OPTS ?? {});
+    localStorage.setItem('tritonle.v1', JSON.stringify({ version: 3, view: 'layers',
+      layers: { A007: { base: fake.fakeCombi('A', 7), overrides: {}, use: 'mine' } },
+      layersOpen: [{ id: 'A007', expanded: true }] }));
+    await import('/web/js/app.js');
+    await wait(400);
+    const first = document.documentElement.dataset.theme;
+    $('#theme-toggle').click(); await wait();
+    const now = document.documentElement.dataset.theme;
+    check('toggle switches theme and saves it', ['light', 'dark'].includes(first) && now !== first && saved().theme === now,
+      `${first} -> ${now}, saved ${saved().theme}`);
+    check('toggle label names the other theme', $('#theme-toggle').getAttribute('aria-label') === `Switch to ${first} theme`);
+    check('a piano is on the page', Boolean($('.piano .pkey.w') && $('.piano .pkey.b')));
+
+    await setTheme('light');
+    const light = pianoLook();
+    check('light page background unchanged', getComputedStyle(document.documentElement).backgroundColor === 'rgb(211, 215, 219)',
+      getComputedStyle(document.documentElement).backgroundColor);
+    await setTheme('dark');
+    check('piano keys identical in both themes', pianoLook() === light, pianoLook() + '\n---\n' + light);
+    check('dark: page is dark', lum(rgba(getComputedStyle(document.documentElement).backgroundColor)) < 0.1,
+      getComputedStyle(document.documentElement).backgroundColor);
+    for (const s of ['body', '.tab', '.tab.active', '.pick .name', '.pick .num', '.lane-label', '.lane-t', '.lane-meta',
+      'button.quiet', '#config-status', '.layers-name', '.connection select', '.theme-toggle']) {
+      const node = $(s);
+      const r = node ? ratio(node) : 0;
+      check(`dark: readable ${s}`, r >= 4.5, node ? `${r.toFixed(2)} ${getComputedStyle(node).color} on ${backdrop(node)}` : 'missing');
+    }
+  } catch (e) {
+    failed++; lines.push('FAIL exception: ' + e.stack);
+  }
+  lines.push(failed ? `RESULT: ${failed} FAILED` : 'RESULT: ALL PASSED');
+  $('#result').textContent = lines.join('\n');
+</script></body></html>
