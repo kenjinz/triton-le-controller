@@ -1,5 +1,5 @@
-// Browser UI tests: load each tests/browser/*-selftest.html page listed below in headless Microsoft Edge and check
-// every PASS/FAIL line it reports. Skipped when Edge is not installed.
+// Browser UI tests: load each tests/browser/*-selftest.html page listed below in headless Google Chrome (or Microsoft
+// Edge when Chrome is missing) and check every PASS/FAIL line it reports. Skipped when neither is installed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -11,10 +11,14 @@ import { join, normalize, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const EDGE = [
+const BROWSER = [
+  join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+  join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+  join(process.env.LOCALAPPDATA ?? '', 'Google\\Chrome\\Application\\chrome.exe'),
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
 ].find(existsSync);
+const BROWSER_NAME = BROWSER && /chrome\.exe$/i.test(BROWSER) ? 'Chrome' : 'Edge';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 // Since Edge 159, msedge.exe hands the work to a background browser and returns at once, so --dump-dom output never
@@ -67,9 +71,11 @@ function serve() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-// Edge keeps running in the background after its launcher returns: end every process using this test's profile.
-function stopEdge(profile) {
-  const script = `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+// Edge keeps running in the background after its launcher returns (Chrome may too): end every process using this
+// test's profile.
+function stopBrowser(profile) {
+  const exe = BROWSER.split('\\').at(-1);
+  const script = `Get-CimInstance Win32_Process -Filter "Name='${exe}'" | Where-Object { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
   return new Promise(resolve => execFile('powershell', ['-NoProfile', '-Command', script], { timeout: 30_000 }, () => resolve()));
 }
 
@@ -79,7 +85,7 @@ const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&qu
 // runs on the real clock. Resolves with the page's result text, or null after 90 s.
 function runPage(server, url, profile, realTime = false) {
   const clock = realTime ? [] : ['--virtual-time-budget=20000'];
-  const printed = new Promise(resolve => execFile(EDGE,
+  const printed = new Promise(resolve => execFile(BROWSER,
     ['--headless', '--disable-gpu', ...clock, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
       '--autoplay-policy=no-user-gesture-required', '--no-first-run', `--user-data-dir=${profile}`, '--dump-dom', url],
     { timeout: 90_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
@@ -101,7 +107,7 @@ const PAGES = [
 ];
 
 for (const { page, min, realTime } of PAGES) {
-  test(`browser self-test ${page} (headless Edge, fake MIDI port)`, { skip: !EDGE && 'Microsoft Edge not installed', timeout: 120_000 }, async () => {
+  test(`browser self-test ${page} (headless ${BROWSER_NAME}, fake MIDI port)`, { skip: !BROWSER && 'Chrome or Edge not installed', timeout: 120_000 }, async () => {
     const server = await serve();
     const profile = await mkdtemp(join(tmpdir(), 'tritonle-ui-'));
     try {
@@ -114,7 +120,7 @@ for (const { page, min, realTime } of PAGES) {
       assert.ok(lines.filter(l => l.startsWith('PASS')).length >= min, `too few checks ran in ${page}`);
     } finally {
       server.close();
-      await stopEdge(profile);
+      await stopBrowser(profile);
       await rm(profile, { recursive: true, force: true }).catch(() => {});
     }
   });

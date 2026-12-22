@@ -16,7 +16,7 @@ import { createNamesReader, nameBanks } from './program-names.js';
 
 const STATUS_TEXT = {
   starting: 'Starting…',
-  unsupported: 'Use Edge or Chrome',
+  unsupported: 'Use Chrome or Edge',
   denied: 'MIDI permission denied',
   'no-port': 'QUAD-CAPTURE not found',
   busy: 'Port busy – close other MIDI programs',
@@ -111,8 +111,8 @@ async function start() {
   // The Layers switch and Discard change which Combinations play my version: the ✎ marks elsewhere follow.
   const onLayersChanged = () => { panels.combis?.refresh(); panels.songs?.refresh(); };
   const namesReader = createNamesReader({ getMidi: () => midi, sysex, getData, setData });
-  function openLayers(id, compare) {
-    if (!compare && selection.current !== id && selection.pending !== id) selection.select(id);
+  function openLayers(id) {
+    if (selection.current !== id && selection.pending !== id) selection.select(id);
     showView('layers');
     panels.layers.open(id);
   }

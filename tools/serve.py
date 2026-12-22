@@ -19,6 +19,27 @@ from urllib.parse import urlparse, parse_qs
 
 from config_store import ConfigStore, Conflict, encode
 
+# Web MIDI needs Chrome or Edge. Chrome first; then Edge; then whatever the default browser is.
+BROWSERS = [
+    Path(os.environ.get(var, "")) / "Google" / "Chrome" / "Application" / "chrome.exe"
+    for var in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA") if os.environ.get(var)
+] + [
+    Path(os.environ.get(var, "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+    for var in ("PROGRAMFILES(X86)", "PROGRAMFILES") if os.environ.get(var)
+]
+
+
+def open_browser(url):
+    for exe in BROWSERS:
+        if exe.is_file():
+            try:
+                subprocess.Popen([str(exe), url])
+                return
+            except OSError:
+                pass
+    webbrowser.open(url)
+
+
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8765
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -143,8 +164,5 @@ if __name__ == "__main__":
         url = f"http://localhost:{PORT}/"
         print(f"TRITON Le controller: {url}   (close this window to stop)")
         if "--no-browser" not in sys.argv:
-            try:  # Edge (Web MIDI needs Edge or Chrome); fall back to the default browser
-                subprocess.Popen(["cmd", "/c", "start", "", "msedge", url])
-            except OSError:
-                webbrowser.open(url)
+            open_browser(url)
         httpd.serve_forever()

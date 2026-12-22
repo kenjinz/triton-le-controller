@@ -42,3 +42,21 @@ export function updateSong(songs, id, changes) {
 export function deleteSong(songs, id) {
   return songs.filter(s => s.id !== id);
 }
+
+export function songId() {
+  return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+// "Song 1", "Song 2", ...: the first number no song uses yet, so deleting a song never leads to two of the same name.
+export function nextSongName(songs) {
+  const taken = new Set(songs.map(s => s.name));
+  let n = 1;
+  while (taken.has(`Song ${n}`)) n++;
+  return `Song ${n}`;
+}
+
+// Adds one combination as the last step of song `id`. Unknown id: the list is returned unchanged.
+export function addToSong(songs, id, step) {
+  const song = songs.find(s => s.id === id);
+  return song ? updateSong(songs, id, { steps: [...song.steps, step] }) : songs;
+}

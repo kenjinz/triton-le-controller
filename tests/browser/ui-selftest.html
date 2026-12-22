@@ -275,6 +275,45 @@
       S('.steps')?.textContent ?? document.querySelector('#songs-root').textContent.slice(0, 200));
     $('#tab-combis').click(); await wait();
 
+    // Right-click → Add to song ▸ (a song exists now: Song 1 = A005 A004)
+    const songsData = () => JSON.parse(localStorage.getItem('tritonle.v1')).songs;
+    const menuFor = async id => {
+      $(`#panel-root .bank[data-bank="${id[0]}"]`).click(); await wait();
+      $(`.pick[data-id="${id}"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+      await wait();
+      return $('.combi-menu');
+    };
+    let cm = await menuFor('A007');
+    const top = [...cm.querySelectorAll(':scope > button, :scope > .menu-sub > button')].map(b => b.textContent);
+    check('menu: View layers, Add to song, Rename; no favourites or comparison items', top.includes('View layers')
+      && top.includes('Add to song') && top.includes('Rename') && !top.some(t => /favourite|comparison/i.test(t)), top.join(' | '));
+    const opener = cm.querySelector('.has-sub');
+    const sub = cm.querySelector('.combi-submenu');
+    check('song list starts closed', sub.hidden && opener.getAttribute('aria-expanded') === 'false');
+    opener.focus(); key('ArrowRight', {}, opener); await wait();
+    check('→ opens the song list and focuses the first song', !sub.hidden && document.activeElement === sub.querySelector('button')
+      && [...sub.querySelectorAll('button')].map(b => b.textContent.replace(/\s+/g, ' ')).join('|') === 'Song 1 · 2 steps|+ New song',
+      [...sub.querySelectorAll('button')].map(b => b.textContent).join('|'));
+    key('ArrowLeft', {}, document.activeElement); await wait();
+    check('← closes it and returns to Add to song', sub.hidden && document.activeElement === opener && cm.matches(':popover-open'));
+    opener.click(); await wait();
+    SENT.length = 0;
+    sub.querySelector('button').click(); await wait();
+    check('pick Song 1: A007 appended, menu closed, nothing sent', songsData()[0].steps.join(' ') === 'A005 A004 A007'
+      && !cm.matches(':popover-open') && !SENT.length, songsData()[0].steps.join(' '));
+    check('message says where it went', $('#panel-root .message').textContent.includes('A007')
+      && $('#panel-root .message').textContent.includes('step 3'), $('#panel-root .message').textContent);
+    cm = await menuFor('B010');
+    cm.querySelector('.has-sub').click(); await wait();
+    [...cm.querySelectorAll('.combi-submenu button')].at(-1).click(); await wait();
+    const activeBefore = JSON.parse(localStorage.getItem('tritonle.v1')).activeSong;
+    check('+ New song: Song 2 holds B010, the open song stays open', songsData().length === 2 && songsData()[1].name === 'Song 2'
+      && songsData()[1].steps.join(' ') === 'B010' && activeBefore === songsData()[0].id, JSON.stringify(songsData()));
+    $('#tab-songs').click(); await wait();
+    check('Songs tab lists both songs and shows the added step', document.querySelectorAll('#songs-root .song-item').length === 2
+      && S('.steps').textContent.includes('A007'));
+    $('#tab-combis').click(); await wait();
+
     $('#channel-select').value = '1'; $('#channel-select').dispatchEvent(new Event('change'));
     SENT.length = 0; $('#panic').click(); await wait();
     check('Stop all notes on channel 1', JSON.stringify(SENT) === '["b0 78 00","b0 7b 00"]', JSON.stringify(SENT));

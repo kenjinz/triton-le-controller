@@ -101,7 +101,7 @@ export function createPlayer(host, { combis, getData, midi = null, selection, au
     const label = playingLabel(selection, getData(), combis);
     title.textContent = label ?? '– pick a Combination or Program (right-click a tile → Play)';
     const on = audioInput.on, monitoring = audioInput.monitoring;
-    if (!audioInput.supported) sound.textContent = 'This browser can\'t play the Korg\'s sound here (use Edge, http://localhost:8765).';
+    if (!audioInput.supported) sound.textContent = 'This browser can\'t play the Korg\'s sound here (use Chrome, http://localhost:8765).';
     else if (audioInput.opening) sound.textContent = 'Turning on the sound…';
     else if (audioInput.error) sound.textContent = audioInput.error;
     else if (on && monitoring) sound.textContent = 'Sound: Korg → QUAD-CAPTURE → PC speakers';
