@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TRITON Le</title>
+  <script>
+    // Theme before first paint (no light flash): the saved choice, else the Windows setting. See js/theme.js.
+    try {
+      const choice = JSON.parse(localStorage.getItem('tritonle.v1'))?.theme;
+      document.documentElement.dataset.theme = choice === 'light' || choice === 'dark' ? choice
+        : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch { document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+  </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/app.css">
@@ -28,6 +36,7 @@
       </label>
       <output id="notice" class="notice" role="status"></output>
       <output id="status" class="status" data-status="starting">Starting…</output>
+      <button id="theme-toggle" class="theme-toggle" type="button">☾</button>
       <button id="play-toggle" class="play-toggle" type="button" title="Play the current sound from the PC and hear it on the PC">🎹 Play</button>
       <button id="panic" class="panic" type="button" title="Stop all sounding notes">Stop all notes</button>
     </div>

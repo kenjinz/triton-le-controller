@@ -465,6 +465,10 @@ main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
 .saved { color: var(--ink-soft); font-size: 0.92em; }
 
 /* ---------------------------------------------------------------- player dock and right-click menu */
+.theme-toggle {
+  min-width: 36px; padding: 5px 8px; border: 1px solid #9aa0a6; border-radius: var(--radius-key); cursor: pointer;
+  background: var(--surface); line-height: 1;
+}
 .play-toggle {
   padding: 6px 14px; border: 1px solid var(--lcd-ink); border-radius: var(--radius-key); cursor: pointer;
   background: var(--lcd-ink); color: var(--lcd);
