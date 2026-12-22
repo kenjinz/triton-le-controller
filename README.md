@@ -126,6 +126,7 @@ The original browser copy is retained under `tritonle.v1.before-migration`.
 | `songs.json` | Songs and active song |
 | `settings.json` | Custom names, favourites, MIDI preferences, footswitch bindings and last selection |
 | `audio.json` | The audio input and test phrase chosen for playing and the Listen tab (made on first change) |
+| `workspace.json` | The combinations open in the Layers tab and the light/dark theme choice (made on first change) |
 
 Wait for **Saved locally** before closing. To back up or transfer everything, copy the whole `config/` folder
 with the app closed. Use one running server and one editing window at a time. On a conflicting save, export

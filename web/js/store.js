@@ -14,6 +14,7 @@ export function defaultData() {
     version: SCHEMA_VERSION, renames: {}, favourites: [], port: null, channel: 4, lastSelected: null,
     songs: [], activeSong: null, footswitch: { next: null, prev: null }, view: 'combis',
     korg: { categories: [], banks: {} }, layers: {}, programs: {}, listen: { input: null, phrase: 'note' },
+    layersOpen: [], theme: null,
   };
 }
 
@@ -114,6 +115,21 @@ function normalizePrograms(raw) {
   return programs;
 }
 
+// The Layers tab's open combinations, in order: valid ids once each; `expanded` defaults to true.
+function normalizeLayersOpen(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const list = [];
+  for (const c of raw) {
+    if (!isObject(c) || !parseCombiId(c.id) || seen.has(c.id)) continue;
+    seen.add(c.id);
+    list.push({ id: c.id, expanded: typeof c.expanded === 'boolean' ? c.expanded : true });
+  }
+  return list;
+}
+
+const normalizeTheme = raw => (raw === 'light' || raw === 'dark' ? raw : null);   // null: follow Windows
+
 // Turn any parsed object into valid Data: unknown/invalid entries are dropped, missing fields defaulted.
 export function normalize(raw) {
   const d = defaultData();
@@ -143,6 +159,8 @@ export function normalize(raw) {
   d.korg = normalizeKorg(raw.korg);
   d.layers = normalizeLayers(raw.layers);
   d.programs = normalizePrograms(raw.programs);
+  d.layersOpen = normalizeLayersOpen(raw.layersOpen);
+  d.theme = normalizeTheme(raw.theme);
   return d;
 }
 
@@ -196,9 +214,18 @@ export function setProgramBank(data, bank, names, readAt) {
   return { ...data, programs: { ...data.programs, [bank]: { readAt, names: [...names] } } };
 }
 
+export function setLayersOpen(data, list) {
+  return { ...data, layersOpen: normalizeLayersOpen(list) };
+}
+
+export function setTheme(data, theme) {
+  return { ...data, theme: normalizeTheme(theme) };
+}
+
 // Korg and program names are left out: they can always be read again from the Korg. Layers are the owner's work.
 export function exportData(data) {
-  const { korg, programs, listen, ...rest } = data;   // listen: this PC's audio device, not worth sharing
+  // listen, layersOpen, theme: this PC's audio device and layout, not worth sharing
+  const { korg, programs, listen, layersOpen, theme, ...rest } = data;
   return JSON.stringify(rest, null, 2);
 }
 

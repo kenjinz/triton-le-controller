@@ -11,10 +11,12 @@ FILES = {
     'settings.json': ('version', 'renames', 'favourites', 'port', 'channel',
                       'lastSelected', 'footswitch', 'view'),
     'audio.json': ('listen',),
+    'workspace.json': ('layersOpen', 'theme'),
 }
 # Files added after config/ first existed: a folder without them still loads, with these values.
 OPTIONAL = {
     'audio.json': {'listen': {'input': None, 'phrase': 'note'}},
+    'workspace.json': {'layersOpen': [], 'theme': None},
 }
 LOCK = threading.Lock()
 
@@ -42,8 +44,10 @@ def validate(data):
     if data['version'] != 3 or not all(isinstance(data[k], dict) for k in
                                       ('korg', 'programs', 'layers', 'renames', 'footswitch')):
         raise ValueError('Invalid configuration')
-    if not all(isinstance(data[k], list) for k in ('songs', 'favourites')):
+    if not all(isinstance(data[k], list) for k in ('songs', 'favourites', 'layersOpen')):
         raise ValueError('Invalid list')
+    if data['theme'] not in (None, 'light', 'dark'):
+        raise ValueError('Invalid theme')
 
 
 class ConfigStore:
