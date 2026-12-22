@@ -3,7 +3,7 @@
 // Only Bank Select + Program Change are sent, exactly like the browser panel: the Korg's memory is never changed.
 
 import { displayName, isMine } from '../nav.js';
-import { parseSteps, formatSteps, stepPosition, newSong, updateSong, deleteSong } from '../setlist.js';
+import { parseSteps, formatSteps, stepPosition, newSong, updateSong, deleteSong, songId, nextSongName } from '../setlist.js';
 import { learnBinding, isPress, describeBinding, bindingNote, describeMessage } from '../footswitch.js';
 
 const LEARN_TIMEOUT_MS = 15_000;
@@ -194,8 +194,8 @@ export function mountSongPanel(root, { combis, getData, setData, midi, selection
   }
 
   function createSong() {
-    const id = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const song = newSong(id, `Song ${songs().length + 1}`);
+    const id = songId();
+    const song = newSong(id, nextSongName(songs()));
     setData({ ...getData(), songs: [...songs(), song], activeSong: id });
     state.position = -1;
     render();

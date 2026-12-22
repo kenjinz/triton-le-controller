@@ -419,10 +419,19 @@
     mouse(tile('A021'), 'contextmenu');
     const actions = [...document.querySelectorAll('.combi-menu button')];
     const byText = text => [...document.querySelectorAll('.combi-menu button')].find(b => b.textContent === text);
-    check('context menu actions', actions.map(b => b.textContent).join('|')
-      === '▶  Play A021 – hear it on the PC|View layers|Add to Layers for comparison|Rename|Add to favourites',
+    check('context menu actions (no songs yet: one item makes a song)', actions.map(b => b.textContent).join('|')
+      === '▶  Play A021 – hear it on the PC|View layers|Add to a new song|Rename',
       actions.map(b => b.textContent).join('|'));
-    byText('Add to Layers for comparison').click(); await wait(120);
+    byText('Add to a new song').click(); await wait();
+    check('Add to a new song: Song 1 holds A021, nothing sent', JSON.stringify(saved().songs.map(s => [s.name, s.steps]))
+      === '[["Song 1",["A021"]]]' && saved().activeSong === saved().songs[0].id && !SENT.length
+      && $('#panel-root .message').textContent.includes('A021') && $('#panel-root .message').textContent.includes('Song 1'),
+      JSON.stringify(saved().songs));
+    // Comparing without changing the sound: the Layers tab's own picker.
+    $('#tab-layers').click();
+    $('.layer-add').click();
+    $('.layer-picker input').value = 'A021'; fire($('.layer-picker input'), 'input');
+    $('.layer-results button').click(); await wait(120);
     check('compare reads only, keeps both open with names', SENT.length === 1 && SENT[0].includes(' 1d 20 15 ')
       && card('A020').querySelectorAll('.lane').length === 8 && card('A021').querySelector('.lane-label').textContent.includes('Prog'), JSON.stringify(SENT));
     card('A021').querySelector('.lane').click(); await wait(100);

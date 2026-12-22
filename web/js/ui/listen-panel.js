@@ -13,7 +13,7 @@ import { saveToServer } from '../audio/recorder.js';
 const FREE_MS = 10_000;
 const WIRING = 'Connect the Korg\'s OUTPUT L/MONO and R to the QUAD-CAPTURE inputs 1 and 2 (line level, gain knobs low). '
   + 'Headphones on the QUAD-CAPTURE hear it directly; "Play through the PC" adds a small delay.';
-const NO_AUDIO = 'This browser can\'t record audio here. Use Edge or Chrome and open the app at http://localhost:8765.';
+const NO_AUDIO = 'This browser can\'t record audio here. Use Chrome or Edge and open the app at http://localhost:8765.';
 const fmtDb = db => (Number.isFinite(db) ? `${db.toFixed(1)} dBFS` : 'silence');
 
 function el(tag, props = {}, ...children) {

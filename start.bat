@@ -1,5 +1,5 @@
 @echo off
-rem Starts the TRITON Le controller: local web server, then opens Edge. Close this window to stop.
+rem Starts the TRITON Le controller: local web server, then opens Chrome (or Edge if Chrome is missing). Close this window to stop.
 cd /d "%~dp0"
 setlocal
 set "PYTHON_EXE=.venv\Scripts\python.exe"

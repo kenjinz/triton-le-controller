@@ -2,7 +2,7 @@
 
 Control a **KORG TRITON Le** from a PC over MIDI, for when its panel buttons, knobs or LCD no longer work.
 
-The first part is a **Combination browser**: a page in Edge or Chrome that lists all 384 factory Combinations
+The first part is a **Combination browser**: a page in Chrome (or Edge) that lists all 384 factory Combinations
 (banks A, B and C) and switches the keyboard to one with a click or a key press.
 
 ## What it does
@@ -16,10 +16,11 @@ The first part is a **Combination browser**: a page in Edge or Chrome that lists
 - **Songs** tab: list the combinations a song needs, in order and with repeats (e.g. `A001 B008 C100 A001 C100 B008`),
   then step through them live with **Next / Previous**: on-screen buttons, Space / Page Down / Page Up / arrow keys,
   1–9 to jump, a USB page-turner pedal, or a **footswitch** (see below).
-- Double-click a combination to select it and open **Layers**. Right-click for **View layers**, **Add to Layers for comparison**,
-  rename or favourites. The pencil and F2 also rename.
-- **Layers** keeps multiple combinations open across tab switches. Search with **+ Add combination** or use the comparison
-  action to inspect another combination without changing the sound. Click its name to fold or expand it. Removing a
+- Double-click a combination to select it and open **Layers**. Right-click for **View layers**, **Add to song ▸**
+  (pick a song, or **+ New song**; with no songs yet it makes one) and **Rename**. The pencil and F2 also rename;
+  the ☆ star marks favourites.
+- **Layers** keeps multiple combinations open across tab switches. **+ Add combination** opens another one to compare
+  without changing the sound. Click its name to fold or expand it. Removing a
   section keeps your edits. The list of sections resets on reload.
 - Each section shows eight timbres, their program labels and key ranges over a 61-key piano. Use **Select** to play a
   combination, or click an editable layer to select its combination and edit it in place. You can
@@ -70,7 +71,7 @@ while the Songs tab is open.
 
 - KORG TRITON Le connected with **both** MIDI cables (keyboard MIDI IN ← interface MIDI OUT, and MIDI OUT → MIDI IN).
 - A USB MIDI interface. Developed with a Roland QUAD-CAPTURE; any interface works (choose it in the **Output** list).
-- Windows with **Microsoft Edge** or Google Chrome (Web MIDI).
+- Windows with **Google Chrome** or Microsoft Edge (Web MIDI).
 - Python 3 (only to run the tiny local web server and the optional test scripts).
 - The keyboard can be in either mode: the app asks at start and switches when needed (Combination mode for the
   Combinations, Songs and Layers tabs, Program mode for the Programs tab).
@@ -84,7 +85,7 @@ python -m venv .venv
 start.bat
 ```
 
-`start.bat` serves the `web/` folder on `http://localhost:8765/` and opens Edge. Close its window to stop.
+`start.bat` serves the `web/` folder on `http://localhost:8765/` and opens Chrome (Edge if Chrome is missing). Close its window to stop.
 
 The default MIDI channel is **4**, because that is this keyboard's Global MIDI channel. Change it in the header if
 yours uses another channel (factory default is 1).
@@ -133,7 +134,7 @@ your edits before reloading. The browser also keeps a recovery copy under `trito
 ## Playing from the PC
 
 The sound always comes from the keyboard itself (MIDI carries no audio); the app only routes it back to the PC. With
-the audio cables in (see below), right-click a tile → **Play**, or press **🎹 Play**. The first time, Edge asks for
+the audio cables in (see below), right-click a tile → **Play**, or press **🎹 Play**. The first time, Chrome asks for
 the microphone: allow it (it is the QUAD-CAPTURE input). The dock's sound line shows *Korg → QUAD-CAPTURE → PC
 speakers* and a level meter while it works. Closing the dock (× or Esc) lifts every held note and the sustain pedal,
 and turns the PC playback off again if the dock turned it on. Expect a small delay (tens of milliseconds) between a
@@ -144,7 +145,7 @@ key and its sound on the PC; the QUAD-CAPTURE's headphone output has none.
 MIDI carries no sound, so the Korg's audio needs its own two cables: **OUTPUT L/MONO → QUAD-CAPTURE input 1** and
 **OUTPUT R → input 2** (line level, start with the gain knobs low). Then:
 
-1. Pick a Combination or Program in its tab, open **Listen** and press **Turn on audio input**. Edge asks for the
+1. Pick a Combination or Program in its tab, open **Listen** and press **Turn on audio input**. Chrome asks for the
    microphone once: allow it. The app picks the QUAD-CAPTURE input by itself (change it in the list if needed). The L/R
    meters move when you play.
 2. **Play & record**: the app plays the chosen test phrase (one note, a chord, low/middle/high, a long note; fixed
@@ -181,7 +182,7 @@ used everywhere in the app; a rename made in the app still wins. Only dump *requ
 keyboard changes.
 
 Needs: Global **Enable Exclusive** ON on the keyboard (see `FINDINGS.md` for how it was set without a display), and
-"full MIDI control" (SysEx) allowed when Edge asks. If SysEx is refused the app still selects sounds.
+"full MIDI control" (SysEx) allowed when Chrome asks. If SysEx is refused the app still selects sounds.
 
 ## Factory names
 
@@ -201,8 +202,8 @@ npm test
 .venv\Scripts\python.exe tests\config_server_test.py
 ```
 
-Runs the unit tests and a browser UI test (the real page in headless Edge with a fake MIDI port and Edge's fake
-microphone; skipped if Edge is not installed), plus checks of `tools/serve.py` saving recordings and of
+Runs the unit tests and a browser UI test (the real page in headless Chrome, or Edge if Chrome is missing, with a fake MIDI
+port and the browser's fake microphone; skipped if neither is installed), plus checks of `tools/serve.py` saving recordings and of
 `tools/analyze_recording.py` (skipped without Python / numpy). Needs Node 20+.
 
 ### Hardware checks (manual)

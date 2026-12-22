@@ -6,6 +6,7 @@ import { BANKS, parseCombiId } from '../korg.js';
 import { stepCombi, displayName, filterCombis, baseName, displayCategory, isSynced, isMine } from '../nav.js';
 import { setRename, toggleFavourite, exportData, importData, setKorgCategories, setKorgBank } from '../store.js';
 import { syncNames } from '../korg-sync.js';
+import { newSong, songId, nextSongName, addToSong } from '../setlist.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad2 = n => String(n).padStart(2, '0');
@@ -312,7 +313,7 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
   });
   grid.addEventListener('dblclick', e => {
     const pick = e.target.closest('button.pick');
-    if (pick && !state.editing) openLayers(pick.dataset.id, false);
+    if (pick && !state.editing) openLayers(pick.dataset.id);
   });
   const menu = el('div', { className: 'combi-menu', popover: 'auto', role: 'group', 'aria-label': 'Combination actions' });
   root.append(menu);
@@ -323,34 +324,89 @@ export function mountCombiPanel(root, { combis, getData, setData, selection, mid
     const id = pick.dataset.id;
     state.focused = id;
     pick.focus({ preventScroll: true });
-    const action = (label, run) => {
-      const button = el('button', { type: 'button' }, label);
-      button.onclick = () => { menu.hidePopover(); run(); };
-      return button;
-    };
+    openSub = null;
     menu.replaceChildren(
       el('strong', {}, id + ' · ' + displayName(byId.get(id), getData())),
-      ...(player ? [action(`▶  Play ${id} – hear it on the PC`, async () => { player.open(); await select(id); })] : []),
-      action('View layers', () => openLayers(id, false)),
-      action('Add to Layers for comparison', () => openLayers(id, true)),
-      action('Rename', () => startRename(id)),
-      action(getData().favourites.includes(id) ? 'Remove from favourites' : 'Add to favourites', () => {
-        setData(toggleFavourite(getData(), id));
-        render();
-        focusCell(id);
-      }));
+      ...(player ? [menuAction(`▶  Play ${id} – hear it on the PC`, async () => { player.open(); await select(id); })] : []),
+      menuAction('View layers', () => openLayers(id)),
+      songsItem(id),
+      menuAction('Rename', () => startRename(id)));
     menu.showPopover();
     const rect = pick.getBoundingClientRect();
     menu.style.left = Math.max(0, Math.min(e.clientX || rect.left, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(e.clientY || rect.bottom, innerHeight - menu.offsetHeight)) + 'px';
     menu.querySelector('button').focus();
   });
+  let openSub = null;   // the "Add to song" list of the open menu: closes when focus moves to another item
+  menu.addEventListener('focusin', e => { if (openSub && !openSub.wrap.contains(e.target)) openSub.hide(); });
+  function menuAction(label, run) {
+    const button = el('button', { type: 'button' }, label);
+    button.onclick = () => { menu.hidePopover(); run(); };
+    return button;
+  }
+  // "Add to song ▸" opens a list of the songs plus "+ New song". With no songs yet it is a single item that makes
+  // one ("Song 1") holding this combination.
+  function songsItem(id) {
+    const list = getData().songs;
+    if (!list.length) return menuAction('Add to a new song', () => addToSongs(id, null));
+    const sub = el('div', { className: 'combi-submenu', role: 'group', 'aria-label': 'Add to song', hidden: true },
+      ...list.map(song => menuAction(`${song.name}   · ${song.steps.length} step${song.steps.length === 1 ? '' : 's'}`,
+        () => addToSongs(id, song.id))),
+      menuAction('+ New song', () => addToSongs(id, null)));
+    const opener = el('button', { type: 'button', className: 'has-sub', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
+      'Add to song');
+    const wrap = el('div', { className: 'menu-sub' }, opener, sub);
+    let closing = null;   // a short grace period, so the pointer can cross the gap between the menu and the list
+    const show = focusFirst => {
+      clearTimeout(closing);
+      sub.hidden = false;
+      opener.setAttribute('aria-expanded', 'true');
+      sub.classList.remove('flip');
+      sub.style.top = '';
+      if (sub.getBoundingClientRect().right > innerWidth) sub.classList.add('flip');
+      const below = sub.getBoundingClientRect().bottom - innerHeight;
+      if (below > 0) sub.style.top = `${-below - 4}px`;
+      if (focusFirst) sub.querySelector('button').focus();
+    };
+    const hide = () => { clearTimeout(closing); sub.hidden = true; opener.setAttribute('aria-expanded', 'false'); };
+    opener.onclick = () => (sub.hidden ? show(true) : hide());
+    wrap.addEventListener('pointerenter', () => show(false));
+    wrap.addEventListener('pointerleave', () => { closing = setTimeout(hide, 300); });
+    openSub = { wrap, hide };
+    opener.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); show(true); }
+    });
+    sub.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); hide(); opener.focus(); return; }
+      if (e.key === 'Tab') { menu.hidePopover(); return; }
+      if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const items = [...sub.querySelectorAll('button')];
+      items.at((items.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1)) % items.length).focus();
+    });
+    return wrap;
+  }
+  function addToSongs(id, target) {
+    const data = getData();
+    let songs = data.songs;
+    let activeSong = data.activeSong;
+    if (!target) {
+      target = songId();
+      songs = [...songs, newSong(target, nextSongName(songs))];
+      if (!songs.some(s => s.id === activeSong)) activeSong = target;
+    }
+    songs = addToSong(songs, target, id);
+    setData({ ...data, songs, activeSong });
+    const song = songs.find(s => s.id === target);
+    showMessage(`Added ${id} to “${song.name}” as step ${song.steps.length}. Play it from the Songs tab.`);
+  }
   menu.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Tab') { menu.hidePopover(); return; }
     if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
-    const items = [...menu.querySelectorAll('button')];
+    const items = [...menu.querySelectorAll(':scope > button, :scope > .menu-sub > button')];
     items.at((items.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1)) % items.length).focus();
   });
   grid.addEventListener('focusin', e => {
